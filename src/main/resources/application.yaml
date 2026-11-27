@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/booklog
+    username: root
+    password: kdtpass
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: true
+  kakao:
+    api:
+      base-url: https://dapi.kakao.com
+      rest-key: 8e6deed60c894ed6aeda6e8488eba5ec
