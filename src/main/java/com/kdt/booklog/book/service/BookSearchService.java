@@ -5,13 +5,9 @@ import com.kdt.booklog.book.client.KakaoBookResponse;
 import com.kdt.booklog.book.client.KakaoBookResponse.Document;
 import com.kdt.booklog.book.dto.BookSearchResponse;
 import com.kdt.booklog.book.dto.BookSearchResponse.BookItem;
-import com.kdt.booklog.book.support.IsbnParser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,29 +33,14 @@ public class BookSearchService {
     }
 
     private Optional<BookItem> toBookItem(Document document) {
-        return IsbnParser.extractIsbn13(document.isbn())
+        return document.isbn13()
                 .map(isbn -> new BookItem(
                         isbn,
                         document.title(),
                         document.authors(),
                         document.publisher(),
-                        blankToNull(document.thumbnail()),
-                        parseDate(document.datetime())
+                        document.thumbnailOrNull(),
+                        document.publishedDate()
                 ));
-    }
-
-    private String blankToNull(String value) {
-        return (value == null || value.isBlank()) ? null : value;
-    }
-
-    private LocalDate parseDate(String datetime) {
-        if (datetime == null || datetime.isBlank()) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(datetime).toLocalDate();
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 }
