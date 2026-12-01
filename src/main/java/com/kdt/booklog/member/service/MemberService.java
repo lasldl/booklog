@@ -1,6 +1,5 @@
 package com.kdt.booklog.member.service;
 
-import com.kdt.booklog.global.security.JwtProvider;
 import com.kdt.booklog.member.domain.Member;
 import com.kdt.booklog.member.dto.LoginRequest;
 import com.kdt.booklog.member.dto.MemberResponse;
@@ -21,7 +20,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtProvider jwtProvider;
+    private final TokenService tokenService;
 
     @Transactional
     public MemberResponse signup(SignupRequest request) {
@@ -36,12 +35,12 @@ public class MemberService {
         return MemberResponse.from(member);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public TokenResponse login(LoginRequest request) {
         Member member = memberRepository.findByLoginId(request.loginId())
                 .filter(found -> passwordEncoder.matches(request.password(), found.getPassword()))
                 .orElseThrow(LoginFailedException::new);
-        return new TokenResponse(jwtProvider.createAccessToken(member.getId()));
+        return tokenService.issue(member.getId());
     }
 
     @Transactional(readOnly = true)

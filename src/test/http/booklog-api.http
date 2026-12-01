@@ -14,9 +14,19 @@ Content-Type: application/json
   "nickname": "테스터"
 }
 
-### 2. 로그인 (토큰을 자동 저장)
+### 2. 로그인 (토큰 두 개 자동 저장)
 POST http://localhost:8080/api/v1/auth/login
 Content-Type: application/json
+
+{
+  "loginId": "tester01",
+  "password": "password1234"
+}
+
+> {%
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
 
 {
   "loginId": "tester01",
@@ -80,3 +90,41 @@ Authorization: Bearer {{accessToken}}
 ### 11. 빈 검색어 (400 INVALID_REQUEST)
 GET http://localhost:8080/api/v1/books/search?query=
 Authorization: Bearer {{accessToken}}
+
+### 12. 토큰 재발급 (200, 새 토큰 저장)
+POST http://localhost:8080/api/v1/auth/token/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+> {%
+    client.global.set("usedRefreshToken", client.global.get("refreshToken"));
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 13. 이미 사용한 refresh token 재사용 (401 INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/token/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{usedRefreshToken}}"
+}
+
+### 14. 로그아웃 (204)
+POST http://localhost:8080/api/v1/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### 15. 로그아웃한 토큰으로 재발급 (401 INVALID_REFRESH_TOKEN)
+POST http://localhost:8080/api/v1/auth/token/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
