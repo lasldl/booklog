@@ -40,6 +40,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/token/refresh",
                                 "/api/v1/auth/logout")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/records/*",
+                                "/api/v1/books/*/records")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions

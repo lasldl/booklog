@@ -1,0 +1,33 @@
+package com.kdt.booklog.record.dto;
+
+import com.kdt.booklog.record.domain.ReadingRecord;
+import com.kdt.booklog.record.domain.Visibility;
+
+import java.time.LocalDateTime;
+
+public record RecordResponse(
+        Long id,
+        Long bookId,
+        String bookTitle,
+        String writerNickname,
+        String content,
+        Integer rating,
+        Visibility visibility,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
+) {
+
+    public static RecordResponse from(ReadingRecord record) {
+        return new RecordResponse(
+                record.getId(),
+                record.getBook().getId(),
+                record.getBook().getTitle(),
+                record.getMember().getNickname(),
+                record.getContent(),
+                record.getRating(),
+                record.getVisibility(),
+                record.getCreatedAt(),
+                record.getUpdatedAt()
+        );
+    }
+}
