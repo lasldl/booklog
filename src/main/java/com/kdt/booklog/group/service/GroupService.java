@@ -1,0 +1,147 @@
+package com.kdt.booklog.group.service;
+
+import com.kdt.booklog.book.domain.Book;
+import com.kdt.booklog.book.repository.BookRepository;
+import com.kdt.booklog.group.domain.ApplicationStatus;
+import com.kdt.booklog.group.domain.GroupApplication;
+import com.kdt.booklog.group.domain.GroupStatus;
+import com.kdt.booklog.group.domain.ReadingGroup;
+import com.kdt.booklog.group.dto.ApplicationResponse;
+import com.kdt.booklog.group.dto.CreateGroupRequest;
+import com.kdt.booklog.group.dto.GroupResponse;
+import com.kdt.booklog.group.exception.AlreadyAppliedException;
+import com.kdt.booklog.group.exception.ApplicationNotFoundException;
+import com.kdt.booklog.group.exception.GroupBookNotOnShelfException;
+import com.kdt.booklog.group.exception.GroupNotFoundException;
+import com.kdt.booklog.group.exception.NotGroupLeaderException;
+import com.kdt.booklog.group.repository.GroupApplicationRepository;
+import com.kdt.booklog.group.repository.ReadingGroupRepository;
+import com.kdt.booklog.member.domain.Member;
+import com.kdt.booklog.member.repository.MemberRepository;
+import com.kdt.booklog.shelf.repository.ShelfItemRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class GroupService {
+
+    private final ReadingGroupRepository groupRepository;
+    private final GroupApplicationRepository applicationRepository;
+    private final ShelfItemRepository shelfItemRepository;
+    private final MemberRepository memberRepository;
+    private final BookRepository bookRepository;
+
+    @Transactional
+    public GroupResponse create(Long memberId, CreateGroupRequest request) {
+        if (!shelfItemRepository.existsByMemberIdAndBookId(memberId, request.bookId())) {
+            throw new GroupBookNotOnShelfException();
+        }
+
+        Member leader = memberRepository.getReferenceById(memberId);
+        Book book = bookRepository.getReferenceById(request.bookId());
+
+        ReadingGroup group = groupRepository.save(new ReadingGroup(
+                leader, book, request.title(), request.description(), request.capacity()));
+        applicationRepository.save(GroupApplication.leaderOf(group, leader, LocalDateTime.now()));
+
+        return GroupResponse.from(group);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GroupResponse> search(Long bookId, GroupStatus status) {
+        return groupRepository.search(bookId, status).stream()
+                .map(GroupResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public GroupResponse getOne(Long groupId) {
+        return GroupResponse.from(findGroup(groupId));
+    }
+
+    @Transactional
+    public GroupResponse close(Long memberId, Long groupId) {
+        ReadingGroup group = findGroupAsLeader(memberId, groupId);
+        group.close();
+        return GroupResponse.from(group);
+    }
+
+    @Transactional
+    public ApplicationResponse apply(Long memberId, Long groupId) {
+        ReadingGroup group = findGroup(groupId);
+        group.validateRecruiting();
+
+        if (applicationRepository.existsByGroupIdAndMemberId(groupId, memberId)) {
+            throw new AlreadyAppliedException();
+        }
+
+        Member member = memberRepository.getReferenceById(memberId);
+        GroupApplication application = applicationRepository.save(
+                GroupApplication.pending(group, member, LocalDateTime.now()));
+        return ApplicationResponse.from(application);
+    }
+
+    @Transactional
+    public void cancel(Long memberId, Long groupId) {
+        GroupApplication application = applicationRepository.findByGroupIdAndMemberId(groupId, memberId)
+                .orElseThrow(ApplicationNotFoundException::new);
+        application.validatePending();
+        applicationRepository.delete(application);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationResponse> getApplications(Long memberId, Long groupId,
+                                                     ApplicationStatus status) {
+        findGroupAsLeader(memberId, groupId);
+        List<GroupApplication> applications = (status == null)
+                ? applicationRepository.findByGroupIdOrderByRequestedAtAsc(groupId)
+                : applicationRepository.findByGroupIdAndStatusOrderByRequestedAtAsc(groupId, status);
+        return applications.stream()
+                .map(ApplicationResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public ApplicationResponse approve(Long memberId, Long groupId, Long applicationId) {
+        ReadingGroup group = findGroupAsLeader(memberId, groupId);
+        GroupApplication application = findApplication(groupId, applicationId);
+
+        application.approve(LocalDateTime.now());
+        group.increaseCount();
+
+        return ApplicationResponse.from(application);
+    }
+
+    @Transactional
+    public ApplicationResponse reject(Long memberId, Long groupId, Long applicationId) {
+        findGroupAsLeader(memberId, groupId);
+        GroupApplication application = findApplication(groupId, applicationId);
+
+        application.reject(LocalDateTime.now());
+
+        return ApplicationResponse.from(application);
+    }
+
+    private ReadingGroup findGroup(Long groupId) {
+        return groupRepository.findWithLeaderAndBookById(groupId)
+                .orElseThrow(GroupNotFoundException::new);
+    }
+
+    private ReadingGroup findGroupAsLeader(Long memberId, Long groupId) {
+        ReadingGroup group = findGroup(groupId);
+        if (!group.isLeader(memberId)) {
+            throw new NotGroupLeaderException();
+        }
+        return group;
+    }
+
+    private GroupApplication findApplication(Long groupId, Long applicationId) {
+        return applicationRepository.findByIdAndGroupId(applicationId, groupId)
+                .orElseThrow(ApplicationNotFoundException::new);
+    }
+}

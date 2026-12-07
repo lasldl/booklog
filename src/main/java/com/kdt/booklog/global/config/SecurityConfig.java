@@ -15,6 +15,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.io.IOException;
+
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
@@ -42,7 +44,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/records/*",
-                                "/api/v1/books/*/records")
+                                "/api/v1/books/*/records",
+                                "/api/v1/groups",
+                                "/api/v1/groups/*")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
@@ -64,7 +68,7 @@ public class SecurityConfig {
     }
 
     private void writeError(HttpServletResponse response, int status,
-                            String code, String message) throws java.io.IOException {
+                            String code, String message) throws IOException {
         response.setStatus(status);
         response.setCharacterEncoding("UTF-8");
         response.setContentType("application/json");
