@@ -1,0 +1,123 @@
+package com.kdt.booklog.group.service;
+
+import com.kdt.booklog.book.domain.Book;
+import com.kdt.booklog.book.repository.BookRepository;
+import com.kdt.booklog.group.domain.ApplicationStatus;
+import com.kdt.booklog.group.domain.GroupApplication;
+import com.kdt.booklog.group.domain.ReadingGroup;
+import com.kdt.booklog.group.repository.GroupApplicationRepository;
+import com.kdt.booklog.group.repository.ReadingGroupRepository;
+import com.kdt.booklog.member.domain.Member;
+import com.kdt.booklog.member.repository.MemberRepository;
+import com.kdt.booklog.support.IntegrationTestSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class GroupApprovalConcurrencyTest extends IntegrationTestSupport {
+
+    private static final int CAPACITY = 3;
+    private static final int APPLICANTS = 10;
+
+    @Autowired
+    private GroupService groupService;
+
+    @Autowired
+    private ReadingGroupRepository groupRepository;
+
+    @Autowired
+    private GroupApplicationRepository applicationRepository;
+
+    @Autowired
+    private MemberRepository memberRepository;
+
+    @Autowired
+    private BookRepository bookRepository;
+
+    private Long leaderId;
+    private Long groupId;
+    private List<Long> applicationIds;
+
+    @BeforeEach
+    void setUp() {
+        Member leader = memberRepository.save(new Member("leader", "encoded", "모임장"));
+        Book book = bookRepository.save(
+                new Book("9788979149715", "리팩토링", "마틴 파울러", "한빛미디어", null, null));
+        ReadingGroup group = groupRepository.save(
+                new ReadingGroup(leader, book, "동시성 테스트 모임", null, CAPACITY));
+        applicationRepository.save(GroupApplication.leaderOf(group, leader, LocalDateTime.now()));
+
+        applicationIds = new ArrayList<>();
+        for (int i = 0; i < APPLICANTS; i++) {
+            Member member = memberRepository.save(new Member("member" + i, "encoded", "참가자" + i));
+            GroupApplication application = applicationRepository.save(
+                    GroupApplication.pending(group, member, LocalDateTime.now()));
+            applicationIds.add(application.getId());
+        }
+
+        leaderId = leader.getId();
+        groupId = group.getId();
+    }
+
+    @AfterEach
+    void tearDown() {
+        applicationRepository.deleteAllInBatch();
+        groupRepository.deleteAllInBatch();
+        memberRepository.deleteAllInBatch();
+        bookRepository.deleteAllInBatch();
+    }
+
+    @Test
+    void 여러_신청을_동시에_승인해도_정원을_넘지_않는다() throws InterruptedException {
+        ExecutorService executor = Executors.newFixedThreadPool(APPLICANTS);
+        CountDownLatch ready = new CountDownLatch(APPLICANTS);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(APPLICANTS);
+        AtomicInteger success = new AtomicInteger();
+        AtomicInteger fail = new AtomicInteger();
+
+        for (Long applicationId : applicationIds) {
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    groupService.approve(leaderId, groupId, applicationId);
+                    success.incrementAndGet();
+                } catch (Exception e) {
+                    fail.incrementAndGet();
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        ready.await();
+        start.countDown();
+        done.await(30, TimeUnit.SECONDS);
+        executor.shutdown();
+
+        ReadingGroup group = groupRepository.findById(groupId).orElseThrow();
+        int approvedMembers = applicationRepository
+                .findByGroupIdAndStatusOrderByRequestedAtAsc(groupId, ApplicationStatus.APPROVED)
+                .size();
+
+        System.out.printf("승인 성공 %d건, 실패 %d건 / current_count=%d, 실제 승인 인원=%d (정원 %d)%n",
+                success.get(), fail.get(), group.getCurrentCount(), approvedMembers, CAPACITY);
+
+        assertThat(success.get()).isEqualTo(CAPACITY - 1);
+        assertThat(approvedMembers).isEqualTo(CAPACITY);
+        assertThat(group.getCurrentCount()).isEqualTo(CAPACITY);
+    }
+}

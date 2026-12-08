@@ -108,7 +108,12 @@ public class GroupService {
 
     @Transactional
     public ApplicationResponse approve(Long memberId, Long groupId, Long applicationId) {
-        ReadingGroup group = findGroupAsLeader(memberId, groupId);
+        ReadingGroup group = groupRepository.findByIdForUpdate(groupId)
+                .orElseThrow(GroupNotFoundException::new);
+        if (!group.isLeader(memberId)) {
+            throw new NotGroupLeaderException();
+        }
+
         GroupApplication application = findApplication(groupId, applicationId);
 
         application.approve(LocalDateTime.now());

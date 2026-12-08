@@ -2,8 +2,10 @@ package com.kdt.booklog.group.repository;
 
 import com.kdt.booklog.group.domain.GroupStatus;
 import com.kdt.booklog.group.domain.ReadingGroup;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +16,10 @@ public interface ReadingGroupRepository extends JpaRepository<ReadingGroup, Long
 
     @EntityGraph(attributePaths = {"leader", "book"})
     Optional<ReadingGroup> findWithLeaderAndBookById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from ReadingGroup g where g.id = :id")
+    Optional<ReadingGroup> findByIdForUpdate(@Param("id") Long id);
 
     @Query("""
             select g from ReadingGroup g
