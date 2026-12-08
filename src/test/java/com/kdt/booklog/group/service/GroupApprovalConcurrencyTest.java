@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -81,22 +82,52 @@ class GroupApprovalConcurrencyTest extends IntegrationTestSupport {
 
     @Test
     void 여러_신청을_동시에_승인해도_정원을_넘지_않는다() throws InterruptedException {
-        ExecutorService executor = Executors.newFixedThreadPool(APPLICANTS);
-        CountDownLatch ready = new CountDownLatch(APPLICANTS);
-        CountDownLatch start = new CountDownLatch(1);
-        CountDownLatch done = new CountDownLatch(APPLICANTS);
-        AtomicInteger success = new AtomicInteger();
-        AtomicInteger fail = new AtomicInteger();
+        int success = approveConcurrently(applicationIds);
 
-        for (Long applicationId : applicationIds) {
+        ReadingGroup group = groupRepository.findById(groupId).orElseThrow();
+        int approvedMembers = countApprovedMembers();
+
+        System.out.printf("[여러 신청] 승인 성공 %d건 / current_count=%d, 실제 승인 인원=%d (정원 %d)%n",
+                success, group.getCurrentCount(), approvedMembers, CAPACITY);
+
+        assertThat(success).isEqualTo(CAPACITY - 1);
+        assertThat(approvedMembers).isEqualTo(CAPACITY);
+        assertThat(group.getCurrentCount()).isEqualTo(CAPACITY);
+    }
+
+    @Test
+    void 같은_신청을_동시에_여러_번_승인해도_인원은_한_번만_늘어난다() throws InterruptedException {
+        Long sameApplicationId = applicationIds.get(0);
+        int success = approveConcurrently(Collections.nCopies(APPLICANTS, sameApplicationId));
+
+        ReadingGroup group = groupRepository.findById(groupId).orElseThrow();
+        int approvedMembers = countApprovedMembers();
+
+        System.out.printf("[같은 신청] 승인 성공 %d건 / current_count=%d, 실제 승인 인원=%d%n",
+                success, group.getCurrentCount(), approvedMembers);
+
+        assertThat(success).isEqualTo(1);
+        assertThat(approvedMembers).isEqualTo(2);
+        assertThat(group.getCurrentCount()).isEqualTo(2);
+    }
+
+    private int approveConcurrently(List<Long> targetApplicationIds) throws InterruptedException {
+        int threadCount = targetApplicationIds.size();
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch ready = new CountDownLatch(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threadCount);
+        AtomicInteger success = new AtomicInteger();
+
+        for (Long applicationId : targetApplicationIds) {
             executor.submit(() -> {
                 ready.countDown();
                 try {
                     start.await();
                     groupService.approve(leaderId, groupId, applicationId);
                     success.incrementAndGet();
-                } catch (Exception e) {
-                    fail.incrementAndGet();
+                } catch (Exception ignored) {
+                    // 정원 초과, 이미 처리된 신청 등 실패는 성공 횟수로만 판단해요.
                 } finally {
                     done.countDown();
                 }
@@ -108,16 +139,12 @@ class GroupApprovalConcurrencyTest extends IntegrationTestSupport {
         done.await(30, TimeUnit.SECONDS);
         executor.shutdown();
 
-        ReadingGroup group = groupRepository.findById(groupId).orElseThrow();
-        int approvedMembers = applicationRepository
+        return success.get();
+    }
+
+    private int countApprovedMembers() {
+        return applicationRepository
                 .findByGroupIdAndStatusOrderByRequestedAtAsc(groupId, ApplicationStatus.APPROVED)
                 .size();
-
-        System.out.printf("승인 성공 %d건, 실패 %d건 / current_count=%d, 실제 승인 인원=%d (정원 %d)%n",
-                success.get(), fail.get(), group.getCurrentCount(), approvedMembers, CAPACITY);
-
-        assertThat(success.get()).isEqualTo(CAPACITY - 1);
-        assertThat(approvedMembers).isEqualTo(CAPACITY);
-        assertThat(group.getCurrentCount()).isEqualTo(CAPACITY);
     }
 }
