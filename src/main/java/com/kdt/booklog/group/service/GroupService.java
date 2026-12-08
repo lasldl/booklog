@@ -9,11 +9,7 @@ import com.kdt.booklog.group.domain.ReadingGroup;
 import com.kdt.booklog.group.dto.ApplicationResponse;
 import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
-import com.kdt.booklog.group.exception.AlreadyAppliedException;
-import com.kdt.booklog.group.exception.ApplicationNotFoundException;
-import com.kdt.booklog.group.exception.GroupBookNotOnShelfException;
-import com.kdt.booklog.group.exception.GroupNotFoundException;
-import com.kdt.booklog.group.exception.NotGroupLeaderException;
+import com.kdt.booklog.group.exception.*;
 import com.kdt.booklog.group.repository.GroupApplicationRepository;
 import com.kdt.booklog.group.repository.ReadingGroupRepository;
 import com.kdt.booklog.member.domain.Member;
@@ -108,16 +104,15 @@ public class GroupService {
 
     @Transactional
     public ApplicationResponse approve(Long memberId, Long groupId, Long applicationId) {
-        ReadingGroup group = groupRepository.findByIdForUpdate(groupId)
-                .orElseThrow(GroupNotFoundException::new);
-        if (!group.isLeader(memberId)) {
-            throw new NotGroupLeaderException();
-        }
-
+        findGroupAsLeader(memberId, groupId);
         GroupApplication application = findApplication(groupId, applicationId);
 
         application.approve(LocalDateTime.now());
-        group.increaseCount();
+
+        if (groupRepository.increaseCountIfAvailable(groupId) == 0) {
+            throw new GroupFullException();
+        }
+        groupRepository.closeIfFull(groupId, GroupStatus.CLOSED);
 
         return ApplicationResponse.from(application);
     }
