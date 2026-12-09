@@ -1,5 +1,6 @@
 # BookLog (북로그)
 
+![CI](https://github.com/lasldl/booklog/actions/workflows/ci.yml/badge.svg)
 책을 검색해 내 서재에 담고 독서 기록을 남기며, 같은 책을 읽는 사람들과 독서모임을 만드는 서비스입니다.
 
 - 개발 인원: 1명 (백엔드)
