@@ -1,9 +1,14 @@
 package com.kdt.booklog.book.client;
 
-import org.springframework.http.HttpHeaders;
+import com.kdt.booklog.book.exception.ExternalBookApiException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
+import java.util.function.Supplier;
+
+@Slf4j
 @Component
 public class KakaoBookClient {
 
@@ -11,15 +16,12 @@ public class KakaoBookClient {
 
     private final RestClient restClient;
 
-    public KakaoBookClient(KakaoProperties properties) {
-        this.restClient = RestClient.builder()
-                .baseUrl(properties.baseUrl())
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "KakaoAK " + properties.restKey())
-                .build();
+    public KakaoBookClient(RestClient kakaoRestClient) {
+        this.restClient = kakaoRestClient;
     }
 
     public KakaoBookResponse search(String query, int page, int size) {
-        return restClient.get()
+        return call(() -> restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path(SEARCH_PATH)
                         .queryParam("query", query)
@@ -27,17 +29,31 @@ public class KakaoBookClient {
                         .queryParam("size", size)
                         .build())
                 .retrieve()
-                .body(KakaoBookResponse.class);
+                .body(KakaoBookResponse.class));
     }
 
     public KakaoBookResponse searchByIsbn(String isbn) {
-        return restClient.get()
+        return call(() -> restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path(SEARCH_PATH)
                         .queryParam("query", isbn)
                         .queryParam("target", "isbn")
                         .build())
                 .retrieve()
-                .body(KakaoBookResponse.class);
+                .body(KakaoBookResponse.class));
+    }
+
+    private KakaoBookResponse call(Supplier<KakaoBookResponse> request) {
+        try {
+            KakaoBookResponse response = request.get();
+            if (response == null || response.documents() == null || response.meta() == null) {
+                log.warn("카카오 책 검색 응답이 비어 있습니다.");
+                throw new ExternalBookApiException();
+            }
+            return response;
+        } catch (RestClientException e) {
+            log.warn("카카오 책 검색 호출 실패: {}", e.getMessage());
+            throw new ExternalBookApiException();
+        }
     }
 }
