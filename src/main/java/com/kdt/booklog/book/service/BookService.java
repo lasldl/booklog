@@ -6,8 +6,8 @@ import com.kdt.booklog.book.domain.Book;
 import com.kdt.booklog.book.exception.BookNotFoundException;
 import com.kdt.booklog.book.repository.BookRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -16,10 +16,22 @@ public class BookService {
     private final BookRepository bookRepository;
     private final KakaoBookClient kakaoBookClient;
 
-    @Transactional
+    /**
+     * 트랜잭션을 걸지 않는다. 카카오 API를 기다리는 동안 DB 커넥션을 붙잡지 않기 위해서다.
+     * 조회와 저장은 각각 리포지토리 메서드의 짧은 트랜잭션 안에서 실행된다.
+     */
     public Book getOrCreate(String isbn) {
         return bookRepository.findByIsbn(isbn)
-                .orElseGet(() -> bookRepository.save(fetchFromKakao(isbn)));
+                .orElseGet(() -> saveNewBook(fetchFromKakao(isbn)));
+    }
+
+    private Book saveNewBook(Book book) {
+        try {
+            return bookRepository.save(book);
+        } catch (DataIntegrityViolationException e) {
+            return bookRepository.findByIsbn(book.getIsbn())
+                    .orElseThrow(() -> e);
+        }
     }
 
     private Book fetchFromKakao(String isbn) {

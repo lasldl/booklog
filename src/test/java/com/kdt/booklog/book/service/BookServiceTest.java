@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -53,16 +54,7 @@ class BookServiceTest {
     @Test
     void DB에_없는_책은_카카오에서_조회해_저장한다() {
         given(bookRepository.findByIsbn(ISBN)).willReturn(Optional.empty());
-        given(kakaoBookClient.searchByIsbn(ISBN)).willReturn(responseWith(
-                new Document(
-                        "리팩토링",
-                        List.of("마틴 파울러"),
-                        "한빛미디어",
-                        "8979149719 " + ISBN,
-                        "",
-                        "2012-11-09T00:00:00.000+09:00"
-                )
-        ));
+        given(kakaoBookClient.searchByIsbn(ISBN)).willReturn(kakaoResponse());
         given(bookRepository.save(any(Book.class))).willAnswer(invocation -> invocation.getArgument(0));
 
         Book result = bookService.getOrCreate(ISBN);
@@ -75,16 +67,40 @@ class BookServiceTest {
     }
 
     @Test
+    void 저장하는_사이_다른_요청이_먼저_저장했다면_그_책을_반환한다() {
+        Book savedByOther = new Book(ISBN, "리팩토링", "마틴 파울러", "한빛미디어", null, null);
+        given(bookRepository.findByIsbn(ISBN))
+                .willReturn(Optional.empty())
+                .willReturn(Optional.of(savedByOther));
+        given(kakaoBookClient.searchByIsbn(ISBN)).willReturn(kakaoResponse());
+        given(bookRepository.save(any(Book.class)))
+                .willThrow(new DataIntegrityViolationException("Duplicate entry for isbn"));
+
+        Book result = bookService.getOrCreate(ISBN);
+
+        assertThat(result).isSameAs(savedByOther);
+    }
+
+    @Test
     void 카카오에도_없는_ISBN이면_예외가_발생하고_저장하지_않는다() {
         given(bookRepository.findByIsbn(ISBN)).willReturn(Optional.empty());
-        given(kakaoBookClient.searchByIsbn(ISBN)).willReturn(responseWith());
+        given(kakaoBookClient.searchByIsbn(ISBN))
+                .willReturn(new KakaoBookResponse(List.of(), new Meta(true, 0)));
 
         assertThatThrownBy(() -> bookService.getOrCreate(ISBN))
                 .isInstanceOf(BookNotFoundException.class);
         verify(bookRepository, never()).save(any());
     }
 
-    private KakaoBookResponse responseWith(Document... documents) {
-        return new KakaoBookResponse(List.of(documents), new Meta(true, documents.length));
+    private KakaoBookResponse kakaoResponse() {
+        return new KakaoBookResponse(
+                List.of(new Document(
+                        "리팩토링",
+                        List.of("마틴 파울러"),
+                        "한빛미디어",
+                        "8979149719 " + ISBN,
+                        "",
+                        "2012-11-09T00:00:00.000+09:00")),
+                new Meta(true, 1));
     }
 }

@@ -10,6 +10,7 @@ import com.kdt.booklog.shelf.exception.DuplicateShelfItemException;
 import com.kdt.booklog.shelf.exception.ShelfItemNotFoundException;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +24,10 @@ public class ShelfService {
     private final ShelfItemRepository shelfItemRepository;
     private final BookService bookService;
 
-    @Transactional
+    /**
+     * 트랜잭션을 걸지 않는다. 책을 처음 담을 때 카카오 API를 호출하는데,
+     * 그 응답을 기다리는 동안 DB 커넥션을 붙잡지 않기 위해서다.
+     */
     public ShelfItemResponse add(Long memberId, AddShelfRequest request) {
         Book book = bookService.getOrCreate(request.isbn());
 
@@ -31,9 +35,13 @@ public class ShelfService {
             throw new DuplicateShelfItemException();
         }
 
-        ShelfItem item = shelfItemRepository.save(
-                new ShelfItem(memberId, book, request.status(), LocalDate.now()));
-        return ShelfItemResponse.from(item);
+        try {
+            ShelfItem item = shelfItemRepository.save(
+                    new ShelfItem(memberId, book, request.status(), LocalDate.now()));
+            return ShelfItemResponse.from(item);
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateShelfItemException();
+        }
     }
 
     @Transactional(readOnly = true)
