@@ -2,6 +2,7 @@ package com.kdt.booklog.record.service;
 
 import com.kdt.booklog.book.domain.Book;
 import com.kdt.booklog.book.repository.BookRepository;
+import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.member.domain.Member;
 import com.kdt.booklog.member.repository.MemberRepository;
 import com.kdt.booklog.record.domain.ReadingRecord;
@@ -14,6 +15,7 @@ import com.kdt.booklog.record.exception.RecordNotFoundException;
 import com.kdt.booklog.record.repository.ReadingRecordRepository;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,11 +60,12 @@ public class RecordService {
     }
 
     @Transactional(readOnly = true)
-    public List<RecordResponse> getPublicRecordsOfBook(Long bookId) {
-        return recordRepository
-                .findByBookIdAndVisibilityOrderByCreatedAtDesc(bookId, Visibility.PUBLIC).stream()
-                .map(RecordResponse::from)
-                .toList();
+    public PageResponse<RecordResponse> getPublicRecordsOfBook(Long bookId, int page, int size) {
+        return PageResponse.of(
+                recordRepository.findByBookIdAndVisibilityOrderByCreatedAtDescIdDesc(
+                        bookId, Visibility.PUBLIC, PageRequest.of(page - 1, size)),
+                RecordResponse::from
+        );
     }
 
     @Transactional

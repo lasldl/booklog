@@ -1,10 +1,13 @@
 package com.kdt.booklog.record.controller;
 
+import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.record.dto.CreateRecordRequest;
 import com.kdt.booklog.record.dto.RecordResponse;
 import com.kdt.booklog.record.dto.UpdateRecordRequest;
 import com.kdt.booklog.record.service.RecordService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -46,8 +50,11 @@ public class RecordController {
     }
 
     @GetMapping("/books/{bookId}/records")
-    public List<RecordResponse> getPublicRecordsOfBook(@PathVariable Long bookId) {
-        return recordService.getPublicRecordsOfBook(bookId);
+    public PageResponse<RecordResponse> getPublicRecordsOfBook(
+            @PathVariable Long bookId,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
+        return recordService.getPublicRecordsOfBook(bookId, page, size);
     }
 
     @PatchMapping("/records/{id}")

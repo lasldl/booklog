@@ -1,5 +1,6 @@
 package com.kdt.booklog.group.controller;
 
+import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.group.domain.ApplicationStatus;
 import com.kdt.booklog.group.domain.GroupStatus;
 import com.kdt.booklog.group.dto.ApplicationResponse;
@@ -7,6 +8,8 @@ import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
 import com.kdt.booklog.group.service.GroupService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,9 +41,12 @@ public class GroupController {
     }
 
     @GetMapping
-    public List<GroupResponse> search(@RequestParam(required = false) Long bookId,
-                                      @RequestParam(required = false) GroupStatus status) {
-        return groupService.search(bookId, status);
+    public PageResponse<GroupResponse> search(
+            @RequestParam(required = false) Long bookId,
+            @RequestParam(required = false) GroupStatus status,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
+        return groupService.search(bookId, status, page, size);
     }
 
     @GetMapping("/{id}")

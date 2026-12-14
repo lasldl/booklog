@@ -3,13 +3,14 @@ package com.kdt.booklog.group.repository;
 import com.kdt.booklog.group.domain.GroupStatus;
 import com.kdt.booklog.group.domain.ReadingGroup;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.util.List;
 import java.util.Optional;
 
 public interface ReadingGroupRepository extends JpaRepository<ReadingGroup, Long> {
@@ -27,8 +28,9 @@ public interface ReadingGroupRepository extends JpaRepository<ReadingGroup, Long
             join fetch g.book
             where (:bookId is null or g.book.id = :bookId)
               and (:status is null or g.status = :status)
-            order by g.createdAt desc
+            order by g.createdAt desc, g.id desc
             """)
-    List<ReadingGroup> search(@Param("bookId") Long bookId,
-                              @Param("status") GroupStatus status);
+    Slice<ReadingGroup> search(@Param("bookId") Long bookId,
+                               @Param("status") GroupStatus status,
+                               Pageable pageable);
 }

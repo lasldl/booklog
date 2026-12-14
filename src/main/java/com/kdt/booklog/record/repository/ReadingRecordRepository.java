@@ -2,6 +2,8 @@ package com.kdt.booklog.record.repository;
 
 import com.kdt.booklog.record.domain.ReadingRecord;
 import com.kdt.booklog.record.domain.Visibility;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -20,5 +22,6 @@ public interface ReadingRecordRepository extends JpaRepository<ReadingRecord, Lo
     List<ReadingRecord> findByMemberIdOrderByCreatedAtDesc(Long memberId);
 
     @EntityGraph(attributePaths = {"book", "member"})
-    List<ReadingRecord> findByBookIdAndVisibilityOrderByCreatedAtDesc(Long bookId, Visibility visibility);
+    Slice<ReadingRecord> findByBookIdAndVisibilityOrderByCreatedAtDescIdDesc(
+            Long bookId, Visibility visibility, Pageable pageable);
 }

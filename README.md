@@ -1,10 +1,20 @@
 # BookLog (북로그)
 
 ![CI](https://github.com/lasldl/booklog/actions/workflows/ci.yml/badge.svg)
+
 책을 검색해 내 서재에 담고 독서 기록을 남기며, 같은 책을 읽는 사람들과 독서모임을 만드는 서비스입니다.
 
 - 개발 인원: 1명 (백엔드)
 - 개발 기간: 2026.11 ~ 진행 중
+
+<br>
+
+## 핵심 성과
+
+- **동시성**: 독서모임 동시 승인 시 정원이 초과되는 문제를 동시성 테스트로 재현하고, 비관적 락·낙관적 락·조건부 UPDATE를 같은 테스트로 비교해 비관적 락으로 해결
+- **성능**: 목록 API에 페이징과 복합 인덱스를 적용해 공개 기록 목록의 평균 응답 시간을 **157.68ms → 2.60ms**, 처리량을 **63.1 → 3,791.8 req/s**로 개선 (k6, 로컬 측정)
+- **안정성**: 외부 API(카카오)에 타임아웃과 장애 응답 변환을 적용하고, 외부 호출을 트랜잭션 밖으로 분리해 DB 커넥션 점유를 방지
+- **보안**: refresh token을 무작위 값으로 발급해 해시로만 저장하고 재발급마다 교체(rotation), 비공개 데이터는 존재 여부도 드러나지 않도록 404로 응답
 
 <br>
 
@@ -17,8 +27,9 @@
 5. [인가 정책](#인가-정책)
 6. [주요 설계 결정](#주요-설계-결정)
 7. [트러블슈팅](#트러블슈팅)
-8. [실행 방법](#실행-방법)
-9. [앞으로 할 일](#앞으로-할-일)
+8. [테스트](#테스트)
+9. [실행 방법](#실행-방법)
+10. [앞으로 할 일](#앞으로-할-일)
 
 <br>
 
@@ -42,8 +53,9 @@
 | Data | Spring Data JPA (Hibernate 7), MySQL 8.4 |
 | Security | Spring Security, JWT (jjwt 0.13) |
 | External API | 카카오 책 검색 API (`RestClient`) |
-| Test | JUnit 5, Mockito, AssertJ, Testcontainers 2.0 |
-| Infra | Docker, Docker Compose |
+| Test | JUnit 5, Mockito, AssertJ, Testcontainers 2.0, MockRestServiceServer |
+| Performance | k6 |
+| Infra / CI | Docker, Docker Compose, GitHub Actions |
 | Docs | springdoc-openapi (Swagger UI) |
 
 <br>
@@ -112,7 +124,12 @@ erDiagram
     }
 ```
 
-- `shelf_item (member_id, book_id)`, `group_application (group_id, member_id)`에 유니크 제약을 걸어 중복 담기와 중복 신청을 DB 수준에서도 막습니다.
+| 테이블 | 제약 조건 · 인덱스 | 목적 |
+| --- | --- | --- |
+| `shelf_item` | UNIQUE `(member_id, book_id)` | 같은 책 중복 담기 방지 |
+| `group_application` | UNIQUE `(group_id, member_id)` | 같은 모임 중복 신청 방지 |
+| `reading_record` | INDEX `(book_id, visibility, created_at)` | 책별 공개 기록 최신순 조회 |
+| `reading_group` | INDEX `(status, created_at)` | 모집 상태별 모임 최신순 조회 |
 
 <br>
 
@@ -130,17 +147,18 @@ erDiagram
 | 기록 | POST | `/records` | 로그인 |
 | 기록 | GET | `/records/{id}` | 공개는 누구나, 비공개는 본인 |
 | 기록 | GET | `/members/me/records` | 로그인 |
-| 기록 | GET | `/books/{bookId}/records` | 누구나 (공개 기록만) |
+| 기록 | GET | `/books/{bookId}/records?page=&size=` | 누구나 (공개 기록만) |
 | 기록 | PATCH, DELETE | `/records/{id}` | 본인 |
 | 모임 | POST | `/groups` | 로그인 |
-| 모임 | GET | `/groups?bookId=&status=`, `/groups/{id}` | 누구나 |
+| 모임 | GET | `/groups?bookId=&status=&page=&size=`, `/groups/{id}` | 누구나 |
 | 모임 | PATCH | `/groups/{id}/close` | 모임장 |
 | 신청 | POST | `/groups/{id}/applications` | 로그인 |
 | 신청 | DELETE | `/groups/{id}/applications/me` | 본인 (대기 중일 때) |
 | 신청 | GET | `/groups/{id}/applications?status=` | 모임장 |
 | 신청 | POST | `/groups/{id}/applications/{applicationId}/approve`, `.../reject` | 모임장 |
 
-상태 코드: 생성 201, 삭제 204, 인증 실패 401, 권한 없음 403, 없음 404, 중복·정원 초과 등 상태 충돌 409
+- 상태 코드: 생성 201, 삭제 204, 잘못된 요청 400, 인증 실패 401, 권한 없음 403, 없음 404, 중복·정원 초과 등 상태 충돌 409, 외부 API 장애 503
+- 페이징: `page`는 1부터 시작, `size`는 기본 20·최대 50이며, 응답은 `{"content": [...], "page": 1, "size": 20, "hasNext": true}` 형식입니다.
 
 <br>
 
@@ -175,6 +193,9 @@ erDiagram
 
 ### 상태 규칙은 엔티티 안에
 독서 상태에 따른 날짜 기록(`ShelfItem.changeStatus`), 정원 확인과 자동 마감(`ReadingGroup.increaseCount`), 신청 상태 전환(`GroupApplication.approve`) 같은 규칙을 엔티티 안에 두었습니다. 상태만 따로 바꾸는 방법이 없어 규칙이 항상 함께 적용되고, DB 없이 순수 단위 테스트로 검증할 수 있습니다.
+
+### 필수 설정은 시작 단계에서 검증
+카카오 API 키, JWT 서명 키 같은 필수 설정을 `@Validated` 설정 클래스로 관리합니다. 값이 비어 있거나 서명 키가 32자보다 짧으면 요청 시점이 아니라 **서버 시작 단계에서** 실패합니다.
 
 <br>
 
@@ -249,7 +270,98 @@ Optional<ReadingGroup> findByIdForUpdate(@Param("id") Long id);
 
 <br>
 
-### 2. 설정값이 비어 있어도 서버가 정상 실행되는 문제
+### 2. 목록 조회 성능 개선 (페이징 + 인덱스)
+
+#### 측정 환경
+- 성능 테스트용 DB를 분리해 회원 1,000명, 책 1,000권, 기록 200,000건, 모임 10,000개를 생성했습니다. 기록은 특정 책 하나에 약 2만 건이 몰리도록 했습니다. (`perf/seed-data.sql`)
+- k6로 가상 사용자 10명이 30초 동안 요청하는 조건으로 측정했고, JVM 준비를 위해 두 번 실행한 뒤 두 번째 결과를 사용했습니다. (`perf/*.js`)
+- 서버, DB, k6를 모두 같은 로컬 PC에서 실행했으므로 절대값보다는 단계별 변화에 의미가 있습니다.
+
+#### 문제
+책의 공개 기록 목록과 모임 목록이 페이징 없이 전체 데이터를 반환하고 있었습니다. 기록 목록은 요청 한 번에 약 2.7MB, 모임 목록은 약 2MB를 응답했습니다.
+
+#### 1단계: 페이징
+`Slice` 기반 페이징(기본 20개, 최대 50개)을 적용했습니다. 전체 개수가 필요 없는 목록 화면이라 `count` 쿼리가 없는 `Slice`를 선택했고, 작성 시각이 같은 데이터의 순서가 바뀌지 않도록 `id`를 두 번째 정렬 기준으로 추가했습니다.
+
+모임 목록은 크게 개선됐지만, 기록 목록은 응답이 20개로 줄었는데도 83ms가 걸렸습니다.
+
+#### 원인 분석
+`EXPLAIN`으로 확인한 결과, 기록 목록은 `book_id` 외래 키 인덱스로 해당 책의 기록 수만 건을 모두 읽은 뒤 공개 여부로 거르고 전체를 정렬(`Using filesort`)한 다음 21건만 사용하고 있었습니다. `LIMIT`은 정렬이 끝난 뒤에 적용되므로 페이징만으로는 DB 작업량이 줄지 않았습니다.
+
+#### 2단계: 인덱스
+조회 조건과 정렬 순서에 맞춘 복합 인덱스를 추가했습니다. 같은 값으로 거르는 컬럼을 앞에, 정렬 컬럼을 뒤에 두었습니다.
+
+```sql
+CREATE INDEX idx_record_book_visibility_created ON reading_record (book_id, visibility, created_at);
+CREATE INDEX idx_group_status_created ON reading_group (status, created_at);
+```
+
+| 쿼리 | 단계 | type | key | Extra |
+| --- | --- | --- | --- | --- |
+| 기록 목록 | 인덱스 전 | ref | book_id 외래 키 | Using where, Using filesort |
+| | 인덱스 후 | ref | idx_record_book_visibility_created | Using where, Backward index scan |
+| 모임 목록 | 인덱스 전 | ALL | 없음 | Using where, Using filesort |
+| | 인덱스 후 | ref | idx_group_status_created | Using where, Backward index scan |
+
+`EXPLAIN ANALYZE`로 확인한 결과, 옵티마이저는 약 18,758행을 예상했지만 정렬이 필요 없어져 실제로는 인덱스를 역순으로 **21행만 읽고** 종료했으며, 쿼리 실행 시간은 약 0.2ms였습니다.
+
+#### 결과
+
+**책의 공개 기록 목록** (공개 기록 약 1만 5천 건)
+
+| 단계 | 평균 응답 | p95 | 처리량 | 응답 크기 |
+| --- | --- | --- | --- | --- |
+| 개선 전 | 157.68ms | 187.78ms | 63.1 req/s | 약 2.7MB |
+| 페이징 | 83.49ms | 92.27ms | 119.5 req/s | 약 5.8KB |
+| 페이징 + 인덱스 | 2.60ms | 3.04ms | 3,791.8 req/s | 약 5.7KB |
+
+**모집 중 모임 목록** (모집 중 약 6,700개)
+
+| 단계 | 평균 응답 | p95 | 처리량 | 응답 크기 |
+| --- | --- | --- | --- | --- |
+| 개선 전 | 84.26ms | 93.54ms | 118.2 req/s | 약 2MB |
+| 페이징 | 4.93ms | 5.72ms | 2,011.4 req/s | 약 6.2KB |
+| 페이징 + 인덱스 | 2.58ms | 3.01ms | 3,823.5 req/s | 약 6.2KB |
+
+기록 목록은 평균 응답 시간이 약 98% 감소하고 처리량이 약 60배 증가했습니다. 모임 목록은 페이징이, 기록 목록은 인덱스가 개선의 대부분을 차지했습니다. 응답 데이터의 양이 문제인지, DB가 읽고 정렬하는 양이 문제인지에 따라 효과적인 개선 방법이 달랐습니다.
+
+<br>
+
+### 3. 외부 API 장애가 서비스 전체로 번질 수 있는 문제
+
+#### 문제
+카카오 책 검색 API 호출에 타임아웃이 없어, 카카오 서버가 응답하지 않으면 요청 스레드가 무한정 대기하는 상태였습니다. 이런 요청이 쌓이면 스레드와 DB 커넥션이 고갈되어 책 검색과 관계없는 기능까지 멈출 수 있습니다. 또한 카카오 쪽 오류가 그대로 500(`INTERNAL_ERROR`)으로 응답되어, 서버 버그와 외부 서비스 장애를 구분할 수 없었습니다.
+
+#### 해결
+- 연결 2초, 응답 3초 타임아웃을 설정했습니다. 평소 응답 시간(약 0.1~0.2초)보다 충분히 넉넉하게 잡았습니다.
+- 카카오의 4xx·5xx 응답, 타임아웃, 비정상 응답 본문을 모두 `503 BOOK_API_UNAVAILABLE`로 변환하고, 상세 원인은 서버 로그에만 남겼습니다.
+- `MockRestServiceServer`로 서버 오류, 인증 실패, 타임아웃, 빈 응답 상황을 재현해 테스트했습니다.
+
+<br>
+
+### 4. 외부 API 호출 중 DB 커넥션 점유 / 같은 책 동시 첫 등록 충돌
+
+#### 문제
+서재에 책을 담는 메서드 전체가 하나의 트랜잭션이었고, DB에 없는 책이면 그 안에서 카카오 API를 호출했습니다. 이 때문에 두 가지 문제가 있었습니다.
+
+1. **커넥션 점유**: 카카오 응답을 기다리는 동안 DB 커넥션을 계속 붙잡고 있어, 카카오가 느려지면 커넥션 풀(기본 10개)이 금방 고갈됩니다.
+2. **동시 첫 등록 충돌**: 여러 사람이 DB에 없는 같은 책을 동시에 담으면, 모두 "책 없음"을 확인한 뒤 저장하다가 ISBN 유니크 제약에 걸려 일부 요청이 실패했습니다.
+
+#### 재현
+카카오 클라이언트를 `@MockitoBean`으로 바꾸고 응답에 0.1초 지연을 넣은 뒤, 회원 10명이 같은 새 책을 동시에 담는 통합 테스트를 작성했습니다. 카카오 호출 시점에 트랜잭션이 열려 있는지도 `TransactionSynchronizationManager`로 확인했습니다. (`ShelfAddIntegrationTest`)
+
+<!-- 수정 전 테스트 출력을 아래에 붙여넣으세요 -->
+
+#### 해결
+- 서재 담기와 책 확보 메서드에서 `@Transactional`을 제거했습니다. 조회와 저장은 각 리포지토리 메서드의 짧은 트랜잭션에서 실행되고, 카카오 호출은 트랜잭션 밖에서 일어납니다.
+- 책 저장 중 유니크 제약 위반이 나면 "다른 요청이 먼저 저장했다"고 보고, 저장된 책을 다시 조회해 사용하도록 했습니다.
+- 이 방식은 저장이 독립된 트랜잭션이기 때문에 가능합니다. 큰 트랜잭션 안이었다면 제약 위반 순간 전체가 롤백 전용 상태가 되어, 이후 작업이 성공해도 커밋 단계에서 실패합니다.
+
+<!-- 수정 후 테스트 출력을 아래에 붙여넣으세요 -->
+
+<br>
+
+### 5. 설정값이 비어 있어도 서버가 정상 실행되는 문제
 
 #### 문제
 카카오 API 호출 시점에 `URI with undefined scheme` 오류가 발생했습니다. 원인은 `application.yml`에서 `kakao:` 설정이 들여쓰기 때문에 `spring:` 아래로 들어가 `spring.kakao.api...`로 읽히고, 정작 `kakao.api.base-url` 값은 비어 있었던 것이었습니다.
@@ -264,7 +376,9 @@ Optional<ReadingGroup> findByIdForUpdate(@Param("id") Long id);
 @ConfigurationProperties(prefix = "kakao.api")
 public record KakaoProperties(
         @NotBlank String baseUrl,
-        @NotBlank String restKey
+        @NotBlank String restKey,
+        @NotNull Duration connectTimeout,
+        @NotNull Duration readTimeout
 ) {
 }
 ```
@@ -273,7 +387,7 @@ public record KakaoProperties(
 
 <br>
 
-### 3. 기록 내용 컬럼이 `tinytext`로 생성된 문제
+### 6. 기록 내용 컬럼이 `tinytext`로 생성된 문제
 
 #### 문제
 동시성 테스트 로그에서 테이블 생성 SQL을 확인하다가, 기록 내용(`content`) 컬럼이 `tinytext`(최대 255바이트)로 생성된 것을 발견했습니다. 요청 DTO에서는 5000자까지 허용하고 있어, 한글 약 85자를 넘는 기록은 저장 단계에서 오류가 발생할 수 있는 상태였습니다.
@@ -294,7 +408,7 @@ ALTER TABLE reading_record MODIFY content TEXT NOT NULL;
 
 <br>
 
-### 4. 목록 조회 시 N+1 문제 방지
+### 7. 목록 조회 시 N+1 문제 방지
 
 서재 목록, 기록 목록, 모임 목록은 각 항목마다 책·회원 정보를 함께 보여줍니다. 연관관계를 지연 로딩(`LAZY`)으로 두었기 때문에, 그대로 조회하면 항목 수만큼 추가 쿼리가 발생합니다.
 
@@ -304,6 +418,19 @@ ALTER TABLE reading_record MODIFY content TEXT NOT NULL;
 @EntityGraph(attributePaths = "book")
 List<ShelfItem> findByMemberIdOrderByUpdatedAtDesc(Long memberId);
 ```
+
+<br>
+
+## 테스트
+
+| 종류 | 대상 | 방식 |
+| --- | --- | --- |
+| 도메인 단위 테스트 | 독서 상태별 날짜 기록, 정원·마감 규칙, 신청 상태 전환, 기록 공개 범위 | 순수 Java (DB 없음) |
+| 서비스 단위 테스트 | 책 조회·저장, refresh token 발급·재발급 | Mockito |
+| 외부 API 테스트 | 카카오 정상 응답, 서버 오류, 인증 실패, 타임아웃, 빈 응답 | MockRestServiceServer |
+| 통합 · 동시성 테스트 | 동시 승인 정원 초과, 같은 신청 중복 승인, 같은 책 동시 첫 등록, 트랜잭션 밖 외부 호출 | Testcontainers (MySQL) |
+
+`main` 브랜치에 푸시하거나 PR을 올리면 GitHub Actions가 전체 테스트를 자동으로 실행합니다.
 
 <br>
 
@@ -336,12 +463,24 @@ docker compose up --build
 
 통합 테스트는 Testcontainers로 MySQL 컨테이너를 자동으로 띄우므로 Docker가 실행 중이어야 합니다.
 
+### 성능 테스트
+1. 별도 DB(`booklog_perf`)를 만들고 서버를 한 번 실행해 테이블을 생성합니다.
+2. `perf/seed-data.sql`로 테스트 데이터를 넣습니다.
+3. 서버를 `booklog_perf`에 연결해 실행한 뒤 k6로 측정합니다.
+
+```bash
+k6 run -e BOOK_ID=1 perf/records-of-book.js
+k6 run perf/recruiting-groups.js
+```
+
 <br>
 
 ## 앞으로 할 일
 
-- [ ] Oracle Cloud(OCI) 배포 및 GitHub Actions CI/CD 구성
-- [ ] 목록 조회 페이징과 조회 성능 측정·개선
-- [ ] 외부 API 호출을 트랜잭션 밖으로 분리
+- [x] GitHub Actions CI (푸시 시 전체 테스트 자동 실행)
+- [x] 목록 조회 페이징과 성능 측정·개선
+- [x] 외부 API 호출을 트랜잭션 밖으로 분리
+- [ ] Oracle Cloud(OCI) 배포 및 자동 배포(CD)
+- [ ] 내 기록 목록·서재 목록 페이징
 - [ ] 모임 탈퇴 기능
 - [ ] 확장 기능: 네이버 로그인, 리뷰 좋아요, 월별 독서 통계

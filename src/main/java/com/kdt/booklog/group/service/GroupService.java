@@ -2,6 +2,7 @@ package com.kdt.booklog.group.service;
 
 import com.kdt.booklog.book.domain.Book;
 import com.kdt.booklog.book.repository.BookRepository;
+import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.group.domain.ApplicationStatus;
 import com.kdt.booklog.group.domain.GroupApplication;
 import com.kdt.booklog.group.domain.GroupStatus;
@@ -20,6 +21,7 @@ import com.kdt.booklog.member.domain.Member;
 import com.kdt.booklog.member.repository.MemberRepository;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,10 +55,11 @@ public class GroupService {
     }
 
     @Transactional(readOnly = true)
-    public List<GroupResponse> search(Long bookId, GroupStatus status) {
-        return groupRepository.search(bookId, status).stream()
-                .map(GroupResponse::from)
-                .toList();
+    public PageResponse<GroupResponse> search(Long bookId, GroupStatus status, int page, int size) {
+        return PageResponse.of(
+                groupRepository.search(bookId, status, PageRequest.of(page - 1, size)),
+                GroupResponse::from
+        );
     }
 
     @Transactional(readOnly = true)
