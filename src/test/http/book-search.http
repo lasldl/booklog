@@ -1,3 +1,12 @@
 ### 1. 키워드로 책 검색
 GET https://dapi.kakao.com/v3/search/book?query=객체지향&size=3
 Authorization: KakaoAK {{kakaoRestKey}}
+
+### 책 정보 조회 (토큰 없이) → 200
+GET http://localhost:8080/api/v1/books/1
+
+### 없는 책 → 404
+GET http://localhost:8080/api/v1/books/999999
+
+### 검색은 토큰 없이 → 401 이어야 함
+GET http://localhost:8080/api/v1/books/search?query=자바
