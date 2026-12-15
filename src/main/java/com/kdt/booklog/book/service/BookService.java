@@ -3,11 +3,13 @@ package com.kdt.booklog.book.service;
 import com.kdt.booklog.book.client.KakaoBookClient;
 import com.kdt.booklog.book.client.KakaoBookResponse.Document;
 import com.kdt.booklog.book.domain.Book;
+import com.kdt.booklog.book.dto.BookResponse;
 import com.kdt.booklog.book.exception.BookNotFoundException;
 import com.kdt.booklog.book.repository.BookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +25,13 @@ public class BookService {
     public Book getOrCreate(String isbn) {
         return bookRepository.findByIsbn(isbn)
                 .orElseGet(() -> saveNewBook(fetchFromKakao(isbn)));
+    }
+
+    @Transactional(readOnly = true)
+    public BookResponse getBook(Long bookId) {
+        Book book = bookRepository.findById(bookId)
+                .orElseThrow(() -> new BookNotFoundException(bookId));
+        return BookResponse.from(book);
     }
 
     private Book saveNewBook(Book book) {

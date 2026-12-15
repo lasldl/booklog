@@ -42,9 +42,14 @@ public class SecurityConfig {
                                 "/api/v1/auth/token/refresh",
                                 "/api/v1/auth/logout")
                         .permitAll()
+                        // 책 검색은 카카오 API 호출량이 걸려 있으므로 로그인 사용자만 허용한다.
+                        // 아래 "/api/v1/books/*" 공개 규칙보다 반드시 먼저 와야 한다.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/books/search")
+                        .authenticated()
                         .requestMatchers(HttpMethod.GET,
-                                "/api/v1/records/*",
+                                "/api/v1/books/*",
                                 "/api/v1/books/*/records",
+                                "/api/v1/records/*",
                                 "/api/v1/groups",
                                 "/api/v1/groups/*")
                         .permitAll()
