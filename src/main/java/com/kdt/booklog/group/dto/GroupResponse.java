@@ -1,19 +1,40 @@
 package com.kdt.booklog.group.dto;
 
-import com.kdt.booklog.group.domain.ApplicationStatus;
-import com.kdt.booklog.group.domain.GroupApplication;
+import com.kdt.booklog.book.domain.Book;
+import com.kdt.booklog.group.domain.GroupStatus;
+import com.kdt.booklog.group.domain.ReadingGroup;
 
-public record MyGroupResponse(
-        GroupResponse group,
-        boolean leader,
-        ApplicationStatus myStatus
+import java.time.LocalDateTime;
+
+public record GroupResponse(
+        Long id,
+        String title,
+        String description,
+        int capacity,
+        int currentCount,
+        GroupStatus status,
+        String leaderNickname,
+        BookInfo book,
+        LocalDateTime createdAt
 ) {
 
-    public static MyGroupResponse from(GroupApplication application, Long memberId) {
-        return new MyGroupResponse(
-                GroupResponse.from(application.getGroup()),
-                application.getGroup().isLeader(memberId),
-                application.getStatus()
+    public record BookInfo(Long id, String isbn, String title, String thumbnailUrl) {
+        static BookInfo from(Book book) {
+            return new BookInfo(book.getId(), book.getIsbn(), book.getTitle(), book.getThumbnailUrl());
+        }
+    }
+
+    public static GroupResponse from(ReadingGroup group) {
+        return new GroupResponse(
+                group.getId(),
+                group.getTitle(),
+                group.getDescription(),
+                group.getCapacity(),
+                group.getCurrentCount(),
+                group.getStatus(),
+                group.getLeader().getNickname(),
+                BookInfo.from(group.getBook()),
+                group.getCreatedAt()
         );
     }
 }
