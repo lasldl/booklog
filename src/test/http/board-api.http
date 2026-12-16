@@ -1,0 +1,197 @@
+### 0-1. tester01 로그인 (모임장)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester01", "password": "password1234" }
+
+> {% client.global.set("token1", response.body.accessToken); %}
+
+### 0-2. tester02 로그인
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester02", "password": "password1234" }
+
+> {% client.global.set("token2", response.body.accessToken); %}
+
+### 0-3. tester03 로그인
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester03", "password": "password1234" }
+
+> {% client.global.set("token3", response.body.accessToken); %}
+
+### 0-4. tester02 닉네임 저장
+GET http://localhost:8080/api/v1/members/me
+Authorization: Bearer {{token2}}
+
+> {% client.global.set("nick2", response.body.nickname); %}
+
+### 0-5. tester01 서재에 책 담기 (201, 이미 있으면 409라도 괜찮음)
+POST http://localhost:8080/api/v1/shelf
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "isbn": "9788979149715", "status": "READING" }
+
+### 0-6. bookId 저장
+GET http://localhost:8080/api/v1/shelf
+Authorization: Bearer {{token1}}
+
+> {%
+    const item = response.body.find(i => i.book.isbn === "9788979149715");
+    client.global.set("bookId", item.book.id);
+%}
+
+### 1. tester01이 게시판 테스트용 모임 만들기 (201)
+POST http://localhost:8080/api/v1/groups
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "bookId": {{bookId}}, "title": "게시판 테스트 모임", "capacity": 3 }
+
+> {% client.global.set("boardGroupId", response.body.id); %}
+
+### 2. tester02 신청 (201)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/applications
+Authorization: Bearer {{token2}}
+
+### 3. tester02 신청 id 찾기 (200)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/applications?status=PENDING
+Authorization: Bearer {{token1}}
+
+> {%
+    const app = response.body.find(a => a.memberNickname === client.global.get("nick2"));
+    client.global.set("boardApp2", app.id);
+%}
+
+### 4. 승인 (200)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/applications/{{boardApp2}}/approve
+Authorization: Bearer {{token1}}
+
+### 5. 로그인 없이 글 목록 (401)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+
+### 6. 멤버가 아닌 tester03의 글 목록 (403 NOT_GROUP_MEMBER)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+Authorization: Bearer {{token3}}
+
+### 7. tester02 글 작성 (201, editable true)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "title": "1장 읽었어요", "content": "생각보다 어렵네요.\n다들 어디까지 읽으셨어요?" }
+
+> {% client.global.set("postId", response.body.id); %}
+
+### 8. tester01 공지 작성 (201)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "title": "[공지] 모임 규칙", "content": "매주 일요일까지 정해진 범위를 읽어요." }
+
+> {% client.global.set("noticeId", response.body.id); %}
+
+### 9. tester02가 공지 고정 시도 (403 NOT_GROUP_LEADER)
+PATCH http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{noticeId}}/pin
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "pinned": true }
+
+### 10. 모임장이 공지 고정 (200, pinned true)
+PATCH http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{noticeId}}/pin
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "pinned": true }
+
+### 11. tester01 댓글 (201, deletable true)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}/comments
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "content": "저는 2장까지 읽었어요!" }
+
+### 12. tester02 댓글 (201)
+POST http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}/comments
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "content": "주말에 따라잡을게요" }
+
+> {% client.global.set("comment2", response.body.id); %}
+
+### 13. 글 목록 (200, 공지가 맨 위, tester02 글의 commentCount 2)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+Authorization: Bearer {{token2}}
+
+> {%
+    client.test("고정 글이 맨 위, 댓글 수 2", () => {
+        client.assert(response.body.content[0].id === client.global.get("noticeId"), "첫 글이 공지가 아님");
+        const post = response.body.content.find(p => p.id === client.global.get("postId"));
+        client.assert(post.commentCount === 2, "댓글 수: " + post.commentCount);
+    });
+%}
+
+### 14. tester02가 글 상세 (200, editable true, 첫 댓글(tester01)은 deletable false)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}
+Authorization: Bearer {{token2}}
+
+### 15-1. 검증용으로 tester01이 다른 모임 하나 더 만들기 (201)
+POST http://localhost:8080/api/v1/groups
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "bookId": {{bookId}}, "title": "다른 모임", "capacity": 2 }
+
+> {% client.global.set("otherGroupId", response.body.id); %}
+
+### 15-2. 다른 모임 id로 게시판 테스트 모임의 글 조회 (404 POST_NOT_FOUND)
+GET http://localhost:8080/api/v1/groups/{{otherGroupId}}/posts/{{postId}}
+Authorization: Bearer {{token1}}
+
+### 16. 모임장이 tester02 글 수정 시도 (403 NOT_AUTHOR)
+PATCH http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "title": "몰래 수정", "content": "..." }
+
+### 17. tester02가 자기 글 수정 (200)
+PATCH http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "title": "1장 읽었어요 (수정)", "content": "2장도 읽었어요." }
+
+### 18. 모임장이 tester02 댓글 삭제 (204)
+DELETE http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}/comments/{{comment2}}
+Authorization: Bearer {{token1}}
+
+### 19. tester02 탈퇴 (204)
+DELETE http://localhost:8080/api/v1/groups/{{boardGroupId}}/members/me
+Authorization: Bearer {{token2}}
+
+### 20. 탈퇴한 tester02의 글 목록 (403 NOT_GROUP_MEMBER)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts
+Authorization: Bearer {{token2}}
+
+### 21. 모임장이 tester02 글 삭제 (204, 탈퇴한 사람 글도 모임장은 삭제 가능)
+DELETE http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}
+Authorization: Bearer {{token1}}
+
+### 22. 삭제된 글 상세 (404 POST_NOT_FOUND)
+GET http://localhost:8080/api/v1/groups/{{boardGroupId}}/posts/{{postId}}
+Authorization: Bearer {{token1}}
+
+### 23. 모임 해산 (204, 남은 공지와 댓글도 함께 삭제)
+DELETE http://localhost:8080/api/v1/groups/{{boardGroupId}}
+Authorization: Bearer {{token1}}
+
+### 24. 검증용 다른 모임도 해산 (204)
+DELETE http://localhost:8080/api/v1/groups/{{otherGroupId}}
+Authorization: Bearer {{token1}}

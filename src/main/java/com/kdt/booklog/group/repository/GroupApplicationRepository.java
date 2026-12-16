@@ -15,6 +15,8 @@ public interface GroupApplicationRepository extends JpaRepository<GroupApplicati
 
     boolean existsByGroupIdAndMemberId(Long groupId, Long memberId);
 
+    boolean existsByGroupIdAndMemberIdAndStatus(Long groupId, Long memberId, ApplicationStatus status);
+
     @EntityGraph(attributePaths = "member")
     Optional<GroupApplication> findByIdAndGroupId(Long id, Long groupId);
 

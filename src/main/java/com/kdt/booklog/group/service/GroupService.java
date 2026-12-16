@@ -1,5 +1,7 @@
 package com.kdt.booklog.group.service;
 
+import com.kdt.booklog.board.repository.GroupPostRepository;
+import com.kdt.booklog.board.repository.PostCommentRepository;
 import com.kdt.booklog.book.domain.Book;
 import com.kdt.booklog.book.repository.BookRepository;
 import com.kdt.booklog.global.dto.PageResponse;
@@ -35,6 +37,8 @@ public class GroupService {
 
     private final ReadingGroupRepository groupRepository;
     private final GroupApplicationRepository applicationRepository;
+    private final GroupPostRepository postRepository;
+    private final PostCommentRepository commentRepository;
     private final ShelfItemRepository shelfItemRepository;
     private final MemberRepository memberRepository;
     private final BookRepository bookRepository;
@@ -89,12 +93,17 @@ public class GroupService {
         return GroupResponse.from(group);
     }
 
+    /**
+     * 외래 키 방향의 반대 순서로 지운다: 댓글 → 글 → 신청 → 모임.
+     */
     @Transactional
     public void dissolve(Long memberId, Long groupId) {
         ReadingGroup group = findGroupForUpdate(groupId);
         if (!group.isLeader(memberId)) {
             throw new NotGroupLeaderException();
         }
+        commentRepository.bulkDeleteByGroupId(groupId);
+        postRepository.bulkDeleteByGroupId(groupId);
         applicationRepository.bulkDeleteByGroupId(groupId);
         groupRepository.delete(group);
     }
