@@ -19,12 +19,16 @@ public interface GroupPostRepository extends JpaRepository<GroupPost, Long> {
 
     @Query("""
             select new com.kdt.booklog.board.dto.PostSummaryResponse(
-                p.id, p.title, a.nickname, p.pinned, count(c.id), p.createdAt)
+                p.id,
+                p.title,
+                substring(p.content, 1, 200),
+                a.nickname,
+                p.pinned,
+                (select count(c.id) from PostComment c where c.post = p),
+                p.createdAt)
             from GroupPost p
             join p.author a
-            left join PostComment c on c.post = p
             where p.group.id = :groupId
-            group by p.id, p.title, a.nickname, p.pinned, p.createdAt
             order by p.pinned desc, p.createdAt desc, p.id desc
             """)
     Slice<PostSummaryResponse> findSummaries(@Param("groupId") Long groupId, Pageable pageable);
