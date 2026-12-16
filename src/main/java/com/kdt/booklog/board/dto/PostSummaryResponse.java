@@ -1,5 +1,7 @@
 package com.kdt.booklog.board.dto;
 
+import com.kdt.booklog.board.domain.PostCategory;
+
 import java.time.LocalDateTime;
 
 /**
@@ -8,6 +10,7 @@ import java.time.LocalDateTime;
  */
 public record PostSummaryResponse(
         Long id,
+        PostCategory category,
         String title,
         String contentPreview,
         String authorNickname,

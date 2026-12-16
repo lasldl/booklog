@@ -1,6 +1,7 @@
 package com.kdt.booklog.board.service;
 
 import com.kdt.booklog.board.domain.GroupPost;
+import com.kdt.booklog.board.domain.PostCategory;
 import com.kdt.booklog.board.domain.PostComment;
 import com.kdt.booklog.board.dto.CommentRequest;
 import com.kdt.booklog.board.dto.CommentResponse;
@@ -40,10 +41,11 @@ public class BoardService {
     private final MemberRepository memberRepository;
 
     @Transactional(readOnly = true)
-    public PageResponse<PostSummaryResponse> getPosts(Long memberId, Long groupId, int page, int size) {
+    public PageResponse<PostSummaryResponse> getPosts(Long memberId, Long groupId, PostCategory category,
+                                                      int page, int size) {
         findGroupAsMember(memberId, groupId);
         return PageResponse.of(
-                postRepository.findSummaries(groupId, PageRequest.of(page - 1, size)),
+                postRepository.findSummaries(groupId, category, PageRequest.of(page - 1, size)),
                 summary -> summary
         );
     }
@@ -51,10 +53,11 @@ public class BoardService {
     @Transactional
     public PostDetailResponse create(Long memberId, Long groupId, PostRequest request) {
         ReadingGroup group = findGroupAsMember(memberId, groupId);
+        validateCategory(request.category(), group, memberId);
         Member author = memberRepository.getReferenceById(memberId);
 
-        GroupPost post = postRepository.save(
-                new GroupPost(group, author, request.title().trim(), request.content().trim()));
+        GroupPost post = postRepository.save(new GroupPost(
+                group, author, request.category(), request.title().trim(), request.content().trim()));
         return PostDetailResponse.of(post, List.of(), memberId, group.isLeader(memberId));
     }
 
@@ -72,7 +75,8 @@ public class BoardService {
         if (!post.isAuthor(memberId)) {
             throw new NotAuthorException();
         }
-        post.update(request.title().trim(), request.content().trim());
+        validateCategory(request.category(), group, memberId);
+        post.update(request.category(), request.title().trim(), request.content().trim());
         return toDetail(post, memberId, group);
     }
 
@@ -134,6 +138,15 @@ public class BoardService {
             throw new NotGroupMemberException();
         }
         return group;
+    }
+
+    /**
+     * 공지 말머리는 모임장만 쓸 수 있다.
+     */
+    private void validateCategory(PostCategory category, ReadingGroup group, Long memberId) {
+        if (category == PostCategory.NOTICE && !group.isLeader(memberId)) {
+            throw new NotGroupLeaderException();
+        }
     }
 
     private GroupPost findPost(Long groupId, Long postId) {

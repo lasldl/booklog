@@ -1,5 +1,6 @@
 package com.kdt.booklog.board.controller;
 
+import com.kdt.booklog.board.domain.PostCategory;
 import com.kdt.booklog.board.dto.CommentRequest;
 import com.kdt.booklog.board.dto.CommentResponse;
 import com.kdt.booklog.board.dto.PinRequest;
@@ -35,9 +36,10 @@ public class BoardController {
     @GetMapping
     public PageResponse<PostSummaryResponse> getPosts(@AuthenticationPrincipal Long memberId,
                                                       @PathVariable Long groupId,
+                                                      @RequestParam(required = false) PostCategory category,
                                                       @RequestParam(defaultValue = "1") @Min(1) int page,
                                                       @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return boardService.getPosts(memberId, groupId, page, size);
+        return boardService.getPosts(memberId, groupId, category, page, size);
     }
 
     @PostMapping

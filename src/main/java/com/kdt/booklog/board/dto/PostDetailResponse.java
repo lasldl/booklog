@@ -1,6 +1,7 @@
 package com.kdt.booklog.board.dto;
 
 import com.kdt.booklog.board.domain.GroupPost;
+import com.kdt.booklog.board.domain.PostCategory;
 import com.kdt.booklog.board.domain.PostComment;
 
 import java.time.LocalDateTime;
@@ -8,6 +9,7 @@ import java.util.List;
 
 public record PostDetailResponse(
         Long id,
+        PostCategory category,
         String title,
         String content,
         String authorNickname,
@@ -16,6 +18,7 @@ public record PostDetailResponse(
         LocalDateTime updatedAt,
         boolean editable,
         boolean deletable,
+        boolean canWriteNotice,
         List<CommentResponse> comments
 ) {
 
@@ -24,6 +27,7 @@ public record PostDetailResponse(
         boolean mine = post.isAuthor(viewerId);
         return new PostDetailResponse(
                 post.getId(),
+                post.getCategory(),
                 post.getTitle(),
                 post.getContent(),
                 post.getAuthor().getNickname(),
@@ -32,6 +36,7 @@ public record PostDetailResponse(
                 post.getUpdatedAt(),
                 mine,
                 mine || viewerIsLeader,
+                viewerIsLeader,
                 comments.stream()
                         .map(comment -> CommentResponse.of(comment, viewerId, viewerIsLeader))
                         .toList()
