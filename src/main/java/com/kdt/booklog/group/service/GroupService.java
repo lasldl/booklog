@@ -10,6 +10,7 @@ import com.kdt.booklog.group.domain.ReadingGroup;
 import com.kdt.booklog.group.dto.ApplicationResponse;
 import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
+import com.kdt.booklog.group.dto.MyGroupResponse;
 import com.kdt.booklog.group.exception.AlreadyAppliedException;
 import com.kdt.booklog.group.exception.ApplicationNotFoundException;
 import com.kdt.booklog.group.exception.GroupBookNotOnShelfException;
@@ -65,6 +66,13 @@ public class GroupService {
     @Transactional(readOnly = true)
     public GroupResponse getOne(Long groupId) {
         return GroupResponse.from(findGroup(groupId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MyGroupResponse> getMyGroups(Long memberId) {
+        return applicationRepository.findMineWithGroup(memberId).stream()
+                .map(application -> MyGroupResponse.from(application, memberId))
+                .toList();
     }
 
     @Transactional

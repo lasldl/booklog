@@ -28,6 +28,18 @@ Content-Type: application/json
 
 > {% client.global.set("token3", response.body.accessToken); %}
 
+### 4-1. tester02 닉네임 저장
+GET http://localhost:8080/api/v1/members/me
+Authorization: Bearer {{token2}}
+
+> {% client.global.set("nick2", response.body.nickname); %}
+
+### 4-2. tester03 닉네임 저장
+GET http://localhost:8080/api/v1/members/me
+Authorization: Bearer {{token3}}
+
+> {% client.global.set("nick3", response.body.nickname); %}
+
 ### 5. tester01 서재에 책 담기 (201, 이미 있으면 409라도 괜찮음)
 POST http://localhost:8080/api/v1/shelf
 Content-Type: application/json
@@ -91,8 +103,18 @@ GET http://localhost:8080/api/v1/groups/{{groupId}}/applications?status=PENDING
 Authorization: Bearer {{token1}}
 
 > {%
-    client.global.set("app2", response.body.find(a => a.memberNickname === "테스터2").id);
-    client.global.set("app3", response.body.find(a => a.memberNickname === "테스터3").id);
+    const nick2 = client.global.get("nick2");
+    const nick3 = client.global.get("nick3");
+    const app2 = response.body.find(a => a.memberNickname === nick2);
+    const app3 = response.body.find(a => a.memberNickname === nick3);
+
+    client.test("tester02, tester03의 대기 신청이 있어야 함", () => {
+        client.assert(app2 !== undefined, "'" + nick2 + "'의 신청이 없음 (4-1, 12번 실행 확인)");
+        client.assert(app3 !== undefined, "'" + nick3 + "'의 신청이 없음 (4-2, 14번 실행 확인)");
+    });
+
+    client.global.set("app2", app2.id);
+    client.global.set("app3", app3.id);
 %}
 
 ### 17. tester02가 자기 신청 승인 시도 (403 NOT_GROUP_LEADER)
@@ -125,3 +147,18 @@ Authorization: Bearer {{token3}}
 ### 24. tester02가 승인된 신청 취소 시도 (409 APPLICATION_ALREADY_DECIDED)
 DELETE http://localhost:8080/api/v1/groups/{{groupId}}/applications/me
 Authorization: Bearer {{token2}}
+
+### 25. tester01(모임장)의 내 모임 (200, leader true, myStatus APPROVED)
+GET http://localhost:8080/api/v1/members/me/groups
+Authorization: Bearer {{token1}}
+
+### 26. tester02(승인됨)의 내 모임 (200, leader false, myStatus APPROVED)
+GET http://localhost:8080/api/v1/members/me/groups
+Authorization: Bearer {{token2}}
+
+### 27. tester03(신청 취소함)의 내 모임 (200, 이번 모임은 목록에 없음)
+GET http://localhost:8080/api/v1/members/me/groups
+Authorization: Bearer {{token3}}
+
+### 28. 로그인 없이 내 모임 (401)
+GET http://localhost:8080/api/v1/members/me/groups

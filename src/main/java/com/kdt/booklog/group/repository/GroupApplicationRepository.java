@@ -4,6 +4,8 @@ import com.kdt.booklog.group.domain.ApplicationStatus;
 import com.kdt.booklog.group.domain.GroupApplication;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,4 +25,14 @@ public interface GroupApplicationRepository extends JpaRepository<GroupApplicati
 
     @EntityGraph(attributePaths = "member")
     List<GroupApplication> findByGroupIdAndStatusOrderByRequestedAtAsc(Long groupId, ApplicationStatus status);
+
+    @Query("""
+            select a from GroupApplication a
+            join fetch a.group g
+            join fetch g.leader
+            join fetch g.book
+            where a.member.id = :memberId
+            order by a.requestedAt desc, a.id desc
+            """)
+    List<GroupApplication> findMineWithGroup(@Param("memberId") Long memberId);
 }
