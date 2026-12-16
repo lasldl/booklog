@@ -1,6 +1,9 @@
 package com.kdt.booklog.group.domain;
 
+import com.kdt.booklog.group.exception.AlreadyAppliedException;
 import com.kdt.booklog.group.exception.ApplicationAlreadyDecidedException;
+import com.kdt.booklog.group.exception.KickedFromGroupException;
+import com.kdt.booklog.group.exception.NotGroupMemberException;
 import com.kdt.booklog.member.domain.Member;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,6 +20,8 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -38,11 +43,16 @@ public class GroupApplication {
     @JoinColumn(name = "member_id")
     private Member member;
 
+    /**
+     * MySQL에서 Hibernate는 기본적으로 enum 타입 컬럼을 만든다.
+     * 그러면 상태 값을 추가할 때마다 DB 컬럼을 손으로 고쳐야 하므로 VARCHAR로 고정한다.
+     */
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private ApplicationStatus status;
 
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false)
     private LocalDateTime requestedAt;
 
     private LocalDateTime decidedAt;
@@ -80,5 +90,42 @@ public class GroupApplication {
         validatePending();
         this.status = ApplicationStatus.REJECTED;
         this.decidedAt = now;
+    }
+
+    public void leave(LocalDateTime now) {
+        validateMember();
+        this.status = ApplicationStatus.LEFT;
+        this.decidedAt = now;
+    }
+
+    public void kick(LocalDateTime now) {
+        validateMember();
+        this.status = ApplicationStatus.KICKED;
+        this.decidedAt = now;
+    }
+
+    /**
+     * 같은 모임에는 신청 행이 하나뿐이다(unique 제약). 탈퇴한 사람이 다시 신청하면 그 행을 대기 상태로 되돌린다.
+     */
+    public void validateReapplicable() {
+        if (status == ApplicationStatus.KICKED) {
+            throw new KickedFromGroupException();
+        }
+        if (status != ApplicationStatus.LEFT) {
+            throw new AlreadyAppliedException();
+        }
+    }
+
+    public void reapply(LocalDateTime now) {
+        validateReapplicable();
+        this.status = ApplicationStatus.PENDING;
+        this.requestedAt = now;
+        this.decidedAt = null;
+    }
+
+    private void validateMember() {
+        if (status != ApplicationStatus.APPROVED) {
+            throw new NotGroupMemberException();
+        }
     }
 }

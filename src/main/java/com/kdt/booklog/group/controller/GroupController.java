@@ -54,10 +54,23 @@ public class GroupController {
         return groupService.getOne(id);
     }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dissolve(@AuthenticationPrincipal Long memberId,
+                         @PathVariable Long id) {
+        groupService.dissolve(memberId, id);
+    }
+
     @PatchMapping("/{id}/close")
     public GroupResponse close(@AuthenticationPrincipal Long memberId,
                                @PathVariable Long id) {
         return groupService.close(memberId, id);
+    }
+
+    @PatchMapping("/{id}/reopen")
+    public GroupResponse reopen(@AuthenticationPrincipal Long memberId,
+                                @PathVariable Long id) {
+        return groupService.reopen(memberId, id);
     }
 
     @PostMapping("/{id}/applications")
@@ -72,6 +85,13 @@ public class GroupController {
     public void cancel(@AuthenticationPrincipal Long memberId,
                        @PathVariable Long id) {
         groupService.cancel(memberId, id);
+    }
+
+    @DeleteMapping("/{id}/members/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(@AuthenticationPrincipal Long memberId,
+                      @PathVariable Long id) {
+        groupService.leave(memberId, id);
     }
 
     @GetMapping("/{id}/applications")
@@ -93,5 +113,12 @@ public class GroupController {
                                       @PathVariable Long id,
                                       @PathVariable Long applicationId) {
         return groupService.reject(memberId, id, applicationId);
+    }
+
+    @PostMapping("/{id}/applications/{applicationId}/kick")
+    public ApplicationResponse kick(@AuthenticationPrincipal Long memberId,
+                                    @PathVariable Long id,
+                                    @PathVariable Long applicationId) {
+        return groupService.kick(memberId, id, applicationId);
     }
 }

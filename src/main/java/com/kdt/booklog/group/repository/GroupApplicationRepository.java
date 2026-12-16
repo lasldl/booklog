@@ -4,6 +4,7 @@ import com.kdt.booklog.group.domain.ApplicationStatus;
 import com.kdt.booklog.group.domain.GroupApplication;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -35,4 +36,8 @@ public interface GroupApplicationRepository extends JpaRepository<GroupApplicati
             order by a.requestedAt desc, a.id desc
             """)
     List<GroupApplication> findMineWithGroup(@Param("memberId") Long memberId);
+
+    @Modifying
+    @Query("delete from GroupApplication a where a.group.id = :groupId")
+    int bulkDeleteByGroupId(@Param("groupId") Long groupId);
 }

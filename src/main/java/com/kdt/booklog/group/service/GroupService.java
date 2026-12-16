@@ -11,10 +11,10 @@ import com.kdt.booklog.group.dto.ApplicationResponse;
 import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
 import com.kdt.booklog.group.dto.MyGroupResponse;
-import com.kdt.booklog.group.exception.AlreadyAppliedException;
 import com.kdt.booklog.group.exception.ApplicationNotFoundException;
 import com.kdt.booklog.group.exception.GroupBookNotOnShelfException;
 import com.kdt.booklog.group.exception.GroupNotFoundException;
+import com.kdt.booklog.group.exception.LeaderCannotLeaveException;
 import com.kdt.booklog.group.exception.NotGroupLeaderException;
 import com.kdt.booklog.group.repository.GroupApplicationRepository;
 import com.kdt.booklog.group.repository.ReadingGroupRepository;
@@ -83,17 +83,43 @@ public class GroupService {
     }
 
     @Transactional
+    public GroupResponse reopen(Long memberId, Long groupId) {
+        ReadingGroup group = findGroupAsLeader(memberId, groupId);
+        group.reopen();
+        return GroupResponse.from(group);
+    }
+
+    @Transactional
+    public void dissolve(Long memberId, Long groupId) {
+        ReadingGroup group = findGroupForUpdate(groupId);
+        if (!group.isLeader(memberId)) {
+            throw new NotGroupLeaderException();
+        }
+        applicationRepository.bulkDeleteByGroupId(groupId);
+        groupRepository.delete(group);
+    }
+
+    @Transactional
     public ApplicationResponse apply(Long memberId, Long groupId) {
         ReadingGroup group = findGroup(groupId);
+        GroupApplication existing = applicationRepository.findByGroupIdAndMemberId(groupId, memberId)
+                .orElse(null);
+
+        // 추방 여부는 모집 상태보다 먼저 알려 준다.
+        if (existing != null) {
+            existing.validateReapplicable();
+        }
         group.validateRecruiting();
 
-        if (applicationRepository.existsByGroupIdAndMemberId(groupId, memberId)) {
-            throw new AlreadyAppliedException();
+        LocalDateTime now = LocalDateTime.now();
+        if (existing != null) {
+            existing.reapply(now);
+            return ApplicationResponse.from(existing);
         }
 
         Member member = memberRepository.getReferenceById(memberId);
         GroupApplication application = applicationRepository.save(
-                GroupApplication.pending(group, member, LocalDateTime.now()));
+                GroupApplication.pending(group, member, now));
         return ApplicationResponse.from(application);
     }
 
@@ -103,6 +129,20 @@ public class GroupService {
                 .orElseThrow(ApplicationNotFoundException::new);
         application.validatePending();
         applicationRepository.delete(application);
+    }
+
+    @Transactional
+    public void leave(Long memberId, Long groupId) {
+        ReadingGroup group = findGroupForUpdate(groupId);
+        if (group.isLeader(memberId)) {
+            throw new LeaderCannotLeaveException();
+        }
+
+        GroupApplication application = applicationRepository.findByGroupIdAndMemberId(groupId, memberId)
+                .orElseThrow(ApplicationNotFoundException::new);
+
+        application.leave(LocalDateTime.now());
+        group.decreaseCount();
     }
 
     @Transactional(readOnly = true)
@@ -119,8 +159,7 @@ public class GroupService {
 
     @Transactional
     public ApplicationResponse approve(Long memberId, Long groupId, Long applicationId) {
-        ReadingGroup group = groupRepository.findByIdForUpdate(groupId)
-                .orElseThrow(GroupNotFoundException::new);
+        ReadingGroup group = findGroupForUpdate(groupId);
         if (!group.isLeader(memberId)) {
             throw new NotGroupLeaderException();
         }
@@ -143,8 +182,34 @@ public class GroupService {
         return ApplicationResponse.from(application);
     }
 
+    @Transactional
+    public ApplicationResponse kick(Long memberId, Long groupId, Long applicationId) {
+        ReadingGroup group = findGroupForUpdate(groupId);
+        if (!group.isLeader(memberId)) {
+            throw new NotGroupLeaderException();
+        }
+
+        GroupApplication application = findApplication(groupId, applicationId);
+        if (group.isLeader(application.getMember().getId())) {
+            throw new LeaderCannotLeaveException();
+        }
+
+        application.kick(LocalDateTime.now());
+        group.decreaseCount();
+
+        return ApplicationResponse.from(application);
+    }
+
     private ReadingGroup findGroup(Long groupId) {
         return groupRepository.findWithLeaderAndBookById(groupId)
+                .orElseThrow(GroupNotFoundException::new);
+    }
+
+    /**
+     * 인원 수(currentCount)를 바꾸거나 모임을 지우는 작업은 같은 모임 행에 비관적 락을 잡고 한 줄로 처리한다.
+     */
+    private ReadingGroup findGroupForUpdate(Long groupId) {
+        return groupRepository.findByIdForUpdate(groupId)
                 .orElseThrow(GroupNotFoundException::new);
     }
 

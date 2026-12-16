@@ -162,3 +162,102 @@ Authorization: Bearer {{token3}}
 
 ### 28. 로그인 없이 내 모임 (401)
 GET http://localhost:8080/api/v1/members/me/groups
+
+### 29. [탈퇴·추방·해산] tester01이 정원 2명 모임 만들기 (201)
+POST http://localhost:8080/api/v1/groups
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "bookId": {{bookId}}, "title": "탈퇴 테스트 모임", "capacity": 2 }
+
+> {% client.global.set("groupId2", response.body.id); %}
+
+### 30. tester02 신청 (201)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications
+Authorization: Bearer {{token2}}
+
+### 31. 신청 목록에서 tester02 신청 id 저장 (200)
+GET http://localhost:8080/api/v1/groups/{{groupId2}}/applications?status=PENDING
+Authorization: Bearer {{token1}}
+
+> {%
+    const nick2 = client.global.get("nick2");
+    const app = response.body.find(a => a.memberNickname === nick2);
+    client.test("tester02 신청이 있어야 함", () => {
+        client.assert(app !== undefined, "'" + nick2 + "'의 신청이 없음");
+    });
+    client.global.set("g2app2", app.id);
+%}
+
+### 32. 승인 (200, 2/2명이 되어 자동 마감)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications/{{g2app2}}/approve
+Authorization: Bearer {{token1}}
+
+### 33. 모임장 탈퇴 시도 (409 LEADER_CANNOT_LEAVE)
+DELETE http://localhost:8080/api/v1/groups/{{groupId2}}/members/me
+Authorization: Bearer {{token1}}
+
+### 34. tester03(멤버 아님) 탈퇴 시도 (404 APPLICATION_NOT_FOUND)
+DELETE http://localhost:8080/api/v1/groups/{{groupId2}}/members/me
+Authorization: Bearer {{token3}}
+
+### 35. tester02 탈퇴 (204)
+DELETE http://localhost:8080/api/v1/groups/{{groupId2}}/members/me
+Authorization: Bearer {{token2}}
+
+### 36. 모임 상세 (200, currentCount 1, status는 그대로 CLOSED)
+GET http://localhost:8080/api/v1/groups/{{groupId2}}
+
+### 37. tester02 재신청 (409 GROUP_CLOSED, 아직 모집이 닫혀 있음)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications
+Authorization: Bearer {{token2}}
+
+### 38. tester02가 모집 다시 열기 시도 (403 NOT_GROUP_LEADER)
+PATCH http://localhost:8080/api/v1/groups/{{groupId2}}/reopen
+Authorization: Bearer {{token2}}
+
+### 39. 모임장이 모집 다시 열기 (200, status RECRUITING)
+PATCH http://localhost:8080/api/v1/groups/{{groupId2}}/reopen
+Authorization: Bearer {{token1}}
+
+### 40. tester02 재신청 (201, 같은 신청 id로 status PENDING)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications
+Authorization: Bearer {{token2}}
+
+> {%
+    client.test("탈퇴 전과 같은 신청 행을 다시 쓴다", () => {
+        client.assert(response.body.id === client.global.get("g2app2"), "신청 id가 바뀜");
+        client.assert(response.body.status === "PENDING", "상태: " + response.body.status);
+    });
+%}
+
+### 41. 다시 승인 (200, 다시 2/2명 마감)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications/{{g2app2}}/approve
+Authorization: Bearer {{token1}}
+
+### 42. tester02가 추방 시도 (403 NOT_GROUP_LEADER)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications/{{g2app2}}/kick
+Authorization: Bearer {{token2}}
+
+### 43. 모임장이 tester02 추방 (200, status KICKED)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications/{{g2app2}}/kick
+Authorization: Bearer {{token1}}
+
+### 44. 모집 다시 열기 (200)
+PATCH http://localhost:8080/api/v1/groups/{{groupId2}}/reopen
+Authorization: Bearer {{token1}}
+
+### 45. 추방된 tester02 재신청 (403 KICKED_FROM_GROUP)
+POST http://localhost:8080/api/v1/groups/{{groupId2}}/applications
+Authorization: Bearer {{token2}}
+
+### 46. tester02가 해산 시도 (403 NOT_GROUP_LEADER)
+DELETE http://localhost:8080/api/v1/groups/{{groupId2}}
+Authorization: Bearer {{token2}}
+
+### 47. 모임장이 해산 (204)
+DELETE http://localhost:8080/api/v1/groups/{{groupId2}}
+Authorization: Bearer {{token1}}
+
+### 48. 해산한 모임 상세 (404 GROUP_NOT_FOUND)
+GET http://localhost:8080/api/v1/groups/{{groupId2}}

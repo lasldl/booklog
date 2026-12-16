@@ -17,6 +17,8 @@ import jakarta.persistence.ManyToOne;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -50,6 +52,7 @@ public class ReadingGroup {
     private int currentCount;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private GroupStatus status;
 
@@ -82,6 +85,16 @@ public class ReadingGroup {
         this.status = GroupStatus.CLOSED;
     }
 
+    public void reopen() {
+        if (status == GroupStatus.RECRUITING) {
+            return;
+        }
+        if (currentCount >= capacity) {
+            throw new GroupFullException();
+        }
+        this.status = GroupStatus.RECRUITING;
+    }
+
     public void increaseCount() {
         if (currentCount >= capacity) {
             throw new GroupFullException();
@@ -90,5 +103,15 @@ public class ReadingGroup {
         if (currentCount == capacity) {
             this.status = GroupStatus.CLOSED;
         }
+    }
+
+    /**
+     * 탈퇴·추방으로 인원이 줄어도 모집 상태는 바꾸지 않는다. 다시 받으려면 모임장이 reopen 한다.
+     */
+    public void decreaseCount() {
+        if (currentCount <= 1) {
+            throw new IllegalStateException("모임장은 항상 인원에 포함되어야 합니다.");
+        }
+        this.currentCount--;
     }
 }
