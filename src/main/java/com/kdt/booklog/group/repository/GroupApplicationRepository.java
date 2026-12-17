@@ -2,6 +2,8 @@ package com.kdt.booklog.group.repository;
 
 import com.kdt.booklog.group.domain.ApplicationStatus;
 import com.kdt.booklog.group.domain.GroupApplication;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -37,7 +39,7 @@ public interface GroupApplicationRepository extends JpaRepository<GroupApplicati
             where a.member.id = :memberId
             order by a.requestedAt desc, a.id desc
             """)
-    List<GroupApplication> findMineWithGroup(@Param("memberId") Long memberId);
+    Slice<GroupApplication> findMineWithGroup(@Param("memberId") Long memberId, Pageable pageable);
 
     @Modifying
     @Query("delete from GroupApplication a where a.group.id = :groupId")

@@ -1,0 +1,77 @@
+### 0. tester01 로그인
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester01", "password": "password1234" }
+
+> {% client.global.set("token1", response.body.accessToken); %}
+
+### 1. 내 서재 1페이지 (size 2, PageResponse 모양)
+GET http://localhost:8080/api/v1/shelf?page=1&size=2
+Authorization: Bearer {{token1}}
+
+> {%
+    client.test("페이징 응답 모양", () => {
+        client.assert(Array.isArray(response.body.content), "content가 배열이 아님");
+        client.assert(response.body.page === 1, "page: " + response.body.page);
+        client.assert(response.body.content.length <= 2, "size 초과");
+    });
+%}
+
+### 2. 내 서재 - 읽는 중만 (status 필터)
+GET http://localhost:8080/api/v1/shelf?status=READING&page=1&size=20
+Authorization: Bearer {{token1}}
+
+### 3. 서재 책 간단 목록 (배열, bookId·isbn·title만)
+GET http://localhost:8080/api/v1/shelf/books
+Authorization: Bearer {{token1}}
+
+> {%
+    client.test("가벼운 전체 목록", () => {
+        client.assert(Array.isArray(response.body), "배열이 아님");
+        if (response.body.length > 0) {
+            const keys = Object.keys(response.body[0]).sort().join(",");
+            client.assert(keys === "bookId,isbn,title", "필드: " + keys);
+        }
+    });
+%}
+
+### 4. 내 기록 1페이지 (size 2)
+GET http://localhost:8080/api/v1/members/me/records?page=1&size=2
+Authorization: Bearer {{token1}}
+
+### 5. 내 기록 - 비공개만 (visibility 필터)
+GET http://localhost:8080/api/v1/members/me/records?visibility=PRIVATE&page=1&size=20
+Authorization: Bearer {{token1}}
+
+> {%
+    client.test("비공개만 나와야 함", () => {
+        const wrong = response.body.content.filter(r => r.visibility !== "PRIVATE");
+        client.assert(wrong.length === 0, "공개 기록 섞임: " + wrong.length);
+    });
+%}
+
+### 6. 내 모임 1페이지 (size 2)
+GET http://localhost:8080/api/v1/members/me/groups?page=1&size=2
+Authorization: Bearer {{token1}}
+
+> {%
+    if (response.body.content.length > 0) {
+        client.global.set("myGroupId", response.body.content[0].group.id);
+    }
+%}
+
+### 7. 내 모임 중 하나의 membership (leader true, myStatus APPROVED)
+GET http://localhost:8080/api/v1/groups/{{myGroupId}}/membership
+Authorization: Bearer {{token1}}
+
+### 8. 로그인 없이 membership (401)
+GET http://localhost:8080/api/v1/groups/{{myGroupId}}/membership
+
+### 9. 없는 모임의 membership (404 GROUP_NOT_FOUND)
+GET http://localhost:8080/api/v1/groups/999999/membership
+Authorization: Bearer {{token1}}
+
+### 10. size 범위 초과 (400)
+GET http://localhost:8080/api/v1/shelf?page=1&size=51
+Authorization: Bearer {{token1}}

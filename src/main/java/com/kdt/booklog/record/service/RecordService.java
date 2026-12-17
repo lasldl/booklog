@@ -16,10 +16,9 @@ import com.kdt.booklog.record.repository.ReadingRecordRepository;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -53,10 +52,14 @@ public class RecordService {
     }
 
     @Transactional(readOnly = true)
-    public List<RecordResponse> getMyRecords(Long memberId) {
-        return recordRepository.findByMemberIdOrderByCreatedAtDesc(memberId).stream()
-                .map(RecordResponse::from)
-                .toList();
+    public PageResponse<RecordResponse> getMyRecords(Long memberId, Visibility visibility, int page, int size) {
+        Pageable pageable = PageRequest.of(page - 1, size);
+        return PageResponse.of(
+                (visibility == null)
+                        ? recordRepository.findByMemberIdOrderByCreatedAtDescIdDesc(memberId, pageable)
+                        : recordRepository.findByMemberIdAndVisibilityOrderByCreatedAtDescIdDesc(memberId, visibility, pageable),
+                RecordResponse::from
+        );
     }
 
     @Transactional(readOnly = true)

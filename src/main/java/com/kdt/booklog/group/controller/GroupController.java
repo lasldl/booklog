@@ -6,6 +6,7 @@ import com.kdt.booklog.group.domain.GroupStatus;
 import com.kdt.booklog.group.dto.ApplicationResponse;
 import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
+import com.kdt.booklog.group.dto.MembershipResponse;
 import com.kdt.booklog.group.service.GroupService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -52,6 +53,12 @@ public class GroupController {
     @GetMapping("/{id}")
     public GroupResponse getOne(@PathVariable Long id) {
         return groupService.getOne(id);
+    }
+
+    @GetMapping("/{id}/membership")
+    public MembershipResponse getMembership(@AuthenticationPrincipal Long memberId,
+                                            @PathVariable Long id) {
+        return groupService.getMembership(memberId, id);
     }
 
     @DeleteMapping("/{id}")

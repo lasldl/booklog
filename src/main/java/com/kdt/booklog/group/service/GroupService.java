@@ -12,6 +12,7 @@ import com.kdt.booklog.group.domain.ReadingGroup;
 import com.kdt.booklog.group.dto.ApplicationResponse;
 import com.kdt.booklog.group.dto.CreateGroupRequest;
 import com.kdt.booklog.group.dto.GroupResponse;
+import com.kdt.booklog.group.dto.MembershipResponse;
 import com.kdt.booklog.group.dto.MyGroupResponse;
 import com.kdt.booklog.group.exception.ApplicationNotFoundException;
 import com.kdt.booklog.group.exception.GroupBookNotOnShelfException;
@@ -73,10 +74,20 @@ public class GroupService {
     }
 
     @Transactional(readOnly = true)
-    public List<MyGroupResponse> getMyGroups(Long memberId) {
-        return applicationRepository.findMineWithGroup(memberId).stream()
-                .map(application -> MyGroupResponse.from(application, memberId))
-                .toList();
+    public PageResponse<MyGroupResponse> getMyGroups(Long memberId, int page, int size) {
+        return PageResponse.of(
+                applicationRepository.findMineWithGroup(memberId, PageRequest.of(page - 1, size)),
+                application -> MyGroupResponse.from(application, memberId)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public MembershipResponse getMembership(Long memberId, Long groupId) {
+        ReadingGroup group = findGroup(groupId);
+        ApplicationStatus myStatus = applicationRepository.findByGroupIdAndMemberId(groupId, memberId)
+                .map(GroupApplication::getStatus)
+                .orElse(null);
+        return new MembershipResponse(group.isLeader(memberId), myStatus);
     }
 
     @Transactional

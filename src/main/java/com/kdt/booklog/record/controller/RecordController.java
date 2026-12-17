@@ -1,6 +1,7 @@
 package com.kdt.booklog.record.controller;
 
 import com.kdt.booklog.global.dto.PageResponse;
+import com.kdt.booklog.record.domain.Visibility;
 import com.kdt.booklog.record.dto.CreateRecordRequest;
 import com.kdt.booklog.record.dto.RecordResponse;
 import com.kdt.booklog.record.dto.UpdateRecordRequest;
@@ -21,8 +22,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -45,8 +44,12 @@ public class RecordController {
     }
 
     @GetMapping("/members/me/records")
-    public List<RecordResponse> getMyRecords(@AuthenticationPrincipal Long memberId) {
-        return recordService.getMyRecords(memberId);
+    public PageResponse<RecordResponse> getMyRecords(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) Visibility visibility,
+            @RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
+        return recordService.getMyRecords(memberId, visibility, page, size);
     }
 
     @GetMapping("/books/{bookId}/records")

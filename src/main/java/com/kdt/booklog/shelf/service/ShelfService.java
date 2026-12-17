@@ -2,15 +2,19 @@ package com.kdt.booklog.shelf.service;
 
 import com.kdt.booklog.book.domain.Book;
 import com.kdt.booklog.book.service.BookService;
+import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.shelf.domain.ReadingStatus;
 import com.kdt.booklog.shelf.domain.ShelfItem;
 import com.kdt.booklog.shelf.dto.AddShelfRequest;
+import com.kdt.booklog.shelf.dto.ShelfBookResponse;
 import com.kdt.booklog.shelf.dto.ShelfItemResponse;
 import com.kdt.booklog.shelf.exception.DuplicateShelfItemException;
 import com.kdt.booklog.shelf.exception.ShelfItemNotFoundException;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,13 +49,19 @@ public class ShelfService {
     }
 
     @Transactional(readOnly = true)
-    public List<ShelfItemResponse> getMyShelf(Long memberId, ReadingStatus status) {
-        List<ShelfItem> items = (status == null)
-                ? shelfItemRepository.findByMemberIdOrderByUpdatedAtDesc(memberId)
-                : shelfItemRepository.findByMemberIdAndStatusOrderByUpdatedAtDesc(memberId, status);
-        return items.stream()
-                .map(ShelfItemResponse::from)
-                .toList();
+    public PageResponse<ShelfItemResponse> getMyShelf(Long memberId, ReadingStatus status, int page, int size) {
+        Pageable pageable = PageRequest.of(page - 1, size);
+        return PageResponse.of(
+                (status == null)
+                        ? shelfItemRepository.findByMemberIdOrderByUpdatedAtDescIdDesc(memberId, pageable)
+                        : shelfItemRepository.findByMemberIdAndStatusOrderByUpdatedAtDescIdDesc(memberId, status, pageable),
+                ShelfItemResponse::from
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShelfBookResponse> getShelfBooks(Long memberId) {
+        return shelfItemRepository.findShelfBooks(memberId);
     }
 
     @Transactional
