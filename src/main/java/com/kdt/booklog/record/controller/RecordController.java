@@ -1,6 +1,7 @@
 package com.kdt.booklog.record.controller;
 
 import com.kdt.booklog.global.dto.PageResponse;
+import com.kdt.booklog.record.domain.RecordSort;
 import com.kdt.booklog.record.domain.Visibility;
 import com.kdt.booklog.record.dto.CreateRecordRequest;
 import com.kdt.booklog.record.dto.RecordResponse;
@@ -55,9 +56,10 @@ public class RecordController {
     @GetMapping("/books/{bookId}/records")
     public PageResponse<RecordResponse> getPublicRecordsOfBook(
             @PathVariable Long bookId,
+            @RequestParam(defaultValue = "LATEST") RecordSort sort,
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return recordService.getPublicRecordsOfBook(bookId, page, size);
+        return recordService.getPublicRecordsOfBook(bookId, sort, page, size);
     }
 
     @PatchMapping("/records/{id}")

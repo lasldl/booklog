@@ -13,6 +13,7 @@ public record RecordResponse(
         String content,
         Integer rating,
         Visibility visibility,
+        int likeCount,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -26,6 +27,7 @@ public record RecordResponse(
                 record.getContent(),
                 record.getRating(),
                 record.getVisibility(),
+                record.getLikeCount(),
                 record.getCreatedAt(),
                 record.getUpdatedAt()
         );

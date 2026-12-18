@@ -6,6 +6,7 @@ import com.kdt.booklog.global.dto.PageResponse;
 import com.kdt.booklog.member.domain.Member;
 import com.kdt.booklog.member.repository.MemberRepository;
 import com.kdt.booklog.record.domain.ReadingRecord;
+import com.kdt.booklog.record.domain.RecordSort;
 import com.kdt.booklog.record.domain.Visibility;
 import com.kdt.booklog.record.dto.CreateRecordRequest;
 import com.kdt.booklog.record.dto.RecordResponse;
@@ -13,6 +14,7 @@ import com.kdt.booklog.record.dto.UpdateRecordRequest;
 import com.kdt.booklog.record.exception.BookNotOnShelfException;
 import com.kdt.booklog.record.exception.RecordNotFoundException;
 import com.kdt.booklog.record.repository.ReadingRecordRepository;
+import com.kdt.booklog.record.repository.RecordLikeRepository;
 import com.kdt.booklog.shelf.repository.ShelfItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RecordService {
 
     private final ReadingRecordRepository recordRepository;
+    private final RecordLikeRepository likeRepository;
     private final ShelfItemRepository shelfItemRepository;
     private final BookRepository bookRepository;
     private final MemberRepository memberRepository;
@@ -63,10 +66,14 @@ public class RecordService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<RecordResponse> getPublicRecordsOfBook(Long bookId, int page, int size) {
+    public PageResponse<RecordResponse> getPublicRecordsOfBook(Long bookId, RecordSort sort, int page, int size) {
+        Pageable pageable = PageRequest.of(page - 1, size);
         return PageResponse.of(
-                recordRepository.findByBookIdAndVisibilityOrderByCreatedAtDescIdDesc(
-                        bookId, Visibility.PUBLIC, PageRequest.of(page - 1, size)),
+                (sort == RecordSort.LIKES)
+                        ? recordRepository.findByBookIdAndVisibilityOrderByLikeCountDescCreatedAtDescIdDesc(
+                        bookId, Visibility.PUBLIC, pageable)
+                        : recordRepository.findByBookIdAndVisibilityOrderByCreatedAtDescIdDesc(
+                        bookId, Visibility.PUBLIC, pageable),
                 RecordResponse::from
         );
     }
@@ -78,9 +85,14 @@ public class RecordService {
         return RecordResponse.from(record);
     }
 
+    /**
+     * 좋아요가 외래 키로 기록을 가리키므로 좋아요를 먼저 지운다.
+     */
     @Transactional
     public void delete(Long memberId, Long recordId) {
-        recordRepository.delete(findOwnedRecord(memberId, recordId));
+        ReadingRecord record = findOwnedRecord(memberId, recordId);
+        likeRepository.bulkDeleteByRecordId(recordId);
+        recordRepository.delete(record);
     }
 
     private ReadingRecord findOwnedRecord(Long memberId, Long recordId) {

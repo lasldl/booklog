@@ -10,19 +10,31 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
+/**
+ * 좋아요 수(likeCount)는 리포지토리의 원자적 UPDATE로만 바꾼다.
+ * @DynamicUpdate로 바뀐 컬럼만 UPDATE해서, 기록을 수정할 때 예전 좋아요 수로 덮어쓰지 않게 한다.
+ */
 @Entity
 @Getter
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(indexes = {
+        @Index(name = "idx_record_book_visibility_created", columnList = "book_id, visibility, created_at"),
+        @Index(name = "idx_record_book_visibility_likes", columnList = "book_id, visibility, like_count, created_at")
+})
 public class ReadingRecord {
 
     @Id
@@ -47,6 +59,9 @@ public class ReadingRecord {
     @Column(nullable = false, length = 10)
     private Visibility visibility;
 
+    @Column(nullable = false)
+    private int likeCount;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -60,6 +75,7 @@ public class ReadingRecord {
         this.content = content;
         this.rating = rating;
         this.visibility = visibility;
+        this.likeCount = 0;
         this.createdAt = LocalDateTime.now();
         this.updatedAt = this.createdAt;
     }
@@ -76,5 +92,13 @@ public class ReadingRecord {
             return true;
         }
         return viewerId != null && viewerId.equals(member.getId());
+    }
+
+    public boolean isPublic() {
+        return visibility == Visibility.PUBLIC;
+    }
+
+    public boolean isAuthor(Long memberId) {
+        return member.getId().equals(memberId);
     }
 }

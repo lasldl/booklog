@@ -1,0 +1,111 @@
+### 0-1. tester01 로그인 (기록 작성자)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester01", "password": "password1234" }
+
+> {% client.global.set("token1", response.body.accessToken); %}
+
+### 0-2. tester02 로그인 (좋아요 누르는 사람)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester02", "password": "password1234" }
+
+> {% client.global.set("token2", response.body.accessToken); %}
+
+### 0-3. tester01 서재에 책 담기 (201, 이미 있으면 409라도 괜찮음)
+POST http://localhost:8080/api/v1/shelf
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "isbn": "9788979149715", "status": "READING" }
+
+### 0-4. bookId 저장
+GET http://localhost:8080/api/v1/shelf/books
+Authorization: Bearer {{token1}}
+
+> {%
+    const book = response.body.find(b => b.isbn === "9788979149715");
+    client.global.set("bookId", book.bookId);
+%}
+
+### 1. tester01 공개 기록 작성 (201, likeCount 0)
+POST http://localhost:8080/api/v1/records
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "bookId": {{bookId}}, "content": "좋아요 테스트용 기록", "rating": 5, "visibility": "PUBLIC" }
+
+> {% client.global.set("likeRecordId", response.body.id); %}
+
+### 2. 작성자 본인이 좋아요 (403 CANNOT_LIKE_OWN_RECORD)
+POST http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token1}}
+
+### 3. tester02 좋아요 (200, liked true, likeCount 1)
+POST http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+### 4. tester02 한 번 더 좋아요 (200, likeCount 그대로 1)
+POST http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+> {%
+    client.test("같은 사람이 다시 눌러도 1", () => {
+        client.assert(response.body.likeCount === 1, "likeCount: " + response.body.likeCount);
+    });
+%}
+
+### 5. tester02가 누른 기록 확인 (200, [likeRecordId])
+GET http://localhost:8080/api/v1/members/me/likes?recordIds={{likeRecordId}},999999
+Authorization: Bearer {{token2}}
+
+### 6. 책의 공개 기록 좋아요순 (200, 이 기록의 likeCount 1)
+GET http://localhost:8080/api/v1/books/{{bookId}}/records?sort=LIKES&page=1&size=5
+
+### 7. 잘못된 정렬 값 (400)
+GET http://localhost:8080/api/v1/books/{{bookId}}/records?sort=POPULAR
+
+### 8. tester02 좋아요 취소 (200, liked false, likeCount 0)
+DELETE http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+### 9. 한 번 더 취소 (200, likeCount 그대로 0)
+DELETE http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+> {%
+    client.test("음수가 되지 않는다", () => {
+        client.assert(response.body.likeCount === 0, "likeCount: " + response.body.likeCount);
+    });
+%}
+
+### 10. tester01이 기록을 비공개로 수정 (200, likeCount 유지)
+PATCH http://localhost:8080/api/v1/records/{{likeRecordId}}
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "content": "이제 비공개", "rating": 5, "visibility": "PRIVATE" }
+
+### 11. 비공개 기록에 좋아요 (404 RECORD_NOT_FOUND)
+POST http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+### 12. 다시 공개로 바꾸고 tester02 좋아요 (삭제 테스트 준비)
+PATCH http://localhost:8080/api/v1/records/{{likeRecordId}}
+Content-Type: application/json
+Authorization: Bearer {{token1}}
+
+{ "content": "다시 공개", "rating": 5, "visibility": "PUBLIC" }
+
+### 12-1. tester02 좋아요 (200, likeCount 1)
+POST http://localhost:8080/api/v1/records/{{likeRecordId}}/likes
+Authorization: Bearer {{token2}}
+
+### 13. 좋아요가 달린 기록 삭제 (204, 좋아요도 함께 삭제)
+DELETE http://localhost:8080/api/v1/records/{{likeRecordId}}
+Authorization: Bearer {{token1}}
+
+### 14. 로그인 없이 좋아요 (401)
+POST http://localhost:8080/api/v1/records/1/likes
