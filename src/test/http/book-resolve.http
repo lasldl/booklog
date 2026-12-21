@@ -1,0 +1,45 @@
+### 0. tester02 로그인
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester02", "password": "password1234" }
+
+> {% client.global.set("token2", response.body.accessToken); %}
+
+### 1. ISBN으로 책 확보 (200, 이미 있는 책이면 기존 id)
+POST http://localhost:8080/api/v1/books
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "isbn": "9788979149715" }
+
+> {% client.global.set("resolvedBookId", response.body.id); %}
+
+### 2. 같은 ISBN 다시 (200, 같은 id)
+POST http://localhost:8080/api/v1/books
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "isbn": "9788979149715" }
+
+> {%
+    client.test("같은 책은 같은 id", () => {
+        client.assert(response.body.id === client.global.get("resolvedBookId"), "id: " + response.body.id);
+    });
+%}
+
+### 3. 받은 id로 책 상세 조회 (200, 로그인 없이)
+GET http://localhost:8080/api/v1/books/{{resolvedBookId}}
+
+### 4. 잘못된 ISBN 형식 (400)
+POST http://localhost:8080/api/v1/books
+Content-Type: application/json
+Authorization: Bearer {{token2}}
+
+{ "isbn": "12345" }
+
+### 5. 로그인 없이 (401)
+POST http://localhost:8080/api/v1/books
+Content-Type: application/json
+
+{ "isbn": "9788979149715" }

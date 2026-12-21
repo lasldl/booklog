@@ -27,6 +27,14 @@ public class BookService {
                 .orElseGet(() -> saveNewBook(fetchFromKakao(isbn)));
     }
 
+    /**
+     * 검색 결과(카카오 데이터, ISBN만 있음)를 상세 화면에서 열 수 있도록 우리 DB의 책으로 바꾼다.
+     * getOrCreate와 같은 이유로 트랜잭션을 걸지 않는다.
+     */
+    public BookResponse resolve(String isbn) {
+        return BookResponse.from(getOrCreate(isbn));
+    }
+
     @Transactional(readOnly = true)
     public BookResponse getBook(Long bookId) {
         Book book = bookRepository.findById(bookId)
