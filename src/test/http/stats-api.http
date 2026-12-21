@@ -1,0 +1,30 @@
+### 0. tester01 로그인
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{ "loginId": "tester01", "password": "password1234" }
+
+> {% client.global.set("token1", response.body.accessToken); %}
+
+### 1. 올해 통계 (200, monthlyFinished 12개, ratings 5개)
+GET http://localhost:8080/api/v1/members/me/stats
+Authorization: Bearer {{token1}}
+
+> {%
+    client.test("빈 달과 빈 별점까지 채워져 있음", () => {
+        client.assert(response.body.monthlyFinished.length === 12, "월 개수: " + response.body.monthlyFinished.length);
+        client.assert(response.body.ratings.length === 5, "별점 개수: " + response.body.ratings.length);
+        client.assert(response.body.years.includes(response.body.year), "years에 선택 연도가 없음");
+    });
+%}
+
+### 2. 작년 통계 (200)
+GET http://localhost:8080/api/v1/members/me/stats?year=2025
+Authorization: Bearer {{token1}}
+
+### 3. 범위 밖 연도 (400)
+GET http://localhost:8080/api/v1/members/me/stats?year=1999
+Authorization: Bearer {{token1}}
+
+### 4. 로그인 없이 (401)
+GET http://localhost:8080/api/v1/members/me/stats
