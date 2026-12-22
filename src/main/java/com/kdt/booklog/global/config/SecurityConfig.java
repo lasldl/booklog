@@ -39,8 +39,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/signup",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/naver/login",
                                 "/api/v1/auth/token/refresh",
                                 "/api/v1/auth/logout")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/naver/authorize-url")
                         .permitAll()
                         // 책 검색은 카카오 API 호출량이 걸려 있으므로 로그인 사용자만 허용한다.
                         // 아래 "/api/v1/books/*" 공개 규칙보다 반드시 먼저 와야 한다.

@@ -7,7 +7,9 @@ import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(properties = {
         "jwt.secret=integration-test-only-jwt-secret-0123456789abcdef",
-        "kakao.api.rest-key=integration-test-only-kakao-key"
+        "kakao.api.rest-key=integration-test-only-kakao-key",
+        "naver.oauth.client-id=integration-test-only-naver-id",
+        "naver.oauth.client-secret=integration-test-only-naver-secret"
 })
 public abstract class IntegrationTestSupport {
 

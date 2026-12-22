@@ -38,6 +38,7 @@ public class MemberService {
     @Transactional
     public TokenResponse login(LoginRequest request) {
         Member member = memberRepository.findByLoginId(request.loginId())
+                .filter(Member::hasPassword)
                 .filter(found -> passwordEncoder.matches(request.password(), found.getPassword()))
                 .orElseThrow(LoginFailedException::new);
         return tokenService.issue(member.getId());
