@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/lasldl/booklog/actions/workflows/ci.yml/badge.svg)
 
-책을 검색해 내 서재에 담고 독서 기록을 남기며, 같은 책을 읽는 사람들과 독서모임을 만들어 게시판에서 이야기를 나누는 서비스입니다.
+책을 검색해 내 서재에 담고 독서 기록을 남기며, 같은 책을 읽는 사람들과 독서모임을 만들어 게시판에서 이야기를 나누는 서비스입니다. 다른 사람의 리뷰에 좋아요를 누르고, 한 해 동안의 독서 통계를 볼 수 있습니다.
 
 - 개발 인원: 1명 (백엔드 + 프론트엔드)
 - 개발 기간: 2026.11 ~ 진행 중
@@ -13,9 +13,9 @@
 
 ## 핵심 성과
 
-- **동시성**: 독서모임 동시 승인 시 정원이 초과되는 문제를 동시성 테스트로 재현하고, 비관적 락·낙관적 락·조건부 UPDATE를 같은 테스트로 비교해 비관적 락으로 해결. 이후 추가한 탈퇴·추방·해산도 같은 락으로 처리
+- **동시성**: 독서모임 동시 승인 시 정원이 초과되는 문제를 동시성 테스트로 재현하고, 비관적 락·낙관적 락·조건부 UPDATE를 같은 테스트로 비교해 비관적 락으로 해결. 이후 추가한 탈퇴·추방·해산도 같은 락으로 처리. 리뷰 좋아요는 `INSERT IGNORE` + 유니크 제약 + 원자적 UPDATE로 중복과 갱신 손실을 막고, 동시성 테스트(20명 동시 → 20, 같은 사람 10번 → 1)로 검증
 - **성능**: 목록 API에 페이징과 복합 인덱스를 적용해 공개 기록 목록의 평균 응답 시간을 **157.68ms → 2.60ms**, 처리량을 **63.1 → 3,791.8 req/s**로 개선 (k6, 로컬 측정)
-- **안정성**: 외부 API(카카오)에 타임아웃과 장애 응답 변환을 적용하고, 외부 호출을 트랜잭션 밖으로 분리해 DB 커넥션 점유를 방지
+- **안정성**: 외부 API(카카오, 네이버)에 타임아웃과 장애 응답 변환을 적용하고, 외부 호출을 트랜잭션 밖으로 분리해 DB 커넥션 점유를 방지
 - **보안**: refresh token을 무작위 값으로 발급해 해시로만 저장하고 재발급마다 교체(rotation). 비공개 데이터는 존재 여부도 드러나지 않도록 404로 응답하고, 모임 게시판은 모든 조회에 모임 ID를 함께 걸어 다른 모임의 글에 접근하는 경로(IDOR)를 차단
 
 <br>
@@ -39,13 +39,15 @@
 
 | 기능 | 설명 |
 | --- | --- |
-| 회원 | 회원가입, 로그인, JWT access token + refresh token 발급, 토큰 재발급(rotation), 로그아웃 |
-| 책 | 카카오 책 검색 API로 검색(13자리 ISBN이 있는 책만 제공), 저장된 책 정보 조회 |
-| 서재 | ISBN으로 책 담기, 독서 상태(읽을 책 / 읽는 중 / 완독) 관리, 시작일·완독일 자동 기록 |
-| 기록·리뷰 | 서재에 담은 책에 기록 작성, 별점이 있으면 리뷰로 취급, 공개/비공개 설정, 책별 공개 기록 목록 |
+| 회원 | 회원가입, 로그인, **네이버 로그인**(처음 로그인하면 자동 가입), JWT access token + refresh token 발급, 토큰 재발급(rotation), 로그아웃 |
+| 책 | 카카오 책 검색 API로 검색(13자리 ISBN이 있는 책만 제공), 검색 결과에서 서재에 담지 않고 바로 책 상세 보기, 저장된 책 정보 조회 |
+| 서재 | ISBN으로 책 담기, 독서 상태(읽을 책 / 읽는 중 / 완독) 관리, 시작일·완독일 자동 기록, 상태별 목록 페이징 |
+| 기록·리뷰 | 서재에 담은 책에 기록 작성, 별점이 있으면 리뷰로 취급, 공개/비공개 설정, 책별 공개 기록 목록(최신순·좋아요순) |
+| 좋아요 | 다른 사람의 공개 기록에 좋아요·취소, 화면에 보이는 기록들의 내 좋아요 여부를 한 번에 조회 |
+| 독서 통계 | 연도별 완독 수·기록 수 요약, 월별 완독 수, 별점 분포 |
 | 독서모임 | 서재의 책으로 모임 생성(생성자가 모임장), 참가 신청·취소, 승인·거절, 정원이 차면 자동 마감, 내 모임 목록 |
 | 모임 관리 | 멤버 탈퇴, 모임장의 멤버 내보내기(추방), 모집 다시 열기, 모임 해산 |
-| 모임 게시판 | 참여 멤버 전용 글·댓글, 모임장의 공지 고정, 작성자·모임장 삭제 |
+| 모임 게시판 | 참여 멤버 전용 글·댓글, 말머리(공지·소개·토론·자유)와 말머리별 목록, 목록에서 본문 미리보기, 공지 고정, 작성자·모임장 삭제 |
 
 <br>
 
@@ -56,7 +58,7 @@
 | Language / Framework | Java 21, Spring Boot 4.2 |
 | Data | Spring Data JPA (Hibernate 7), MySQL 8.4 |
 | Security | Spring Security, JWT (jjwt 0.13) |
-| External API | 카카오 책 검색 API (`RestClient`) |
+| External API | 카카오 책 검색 API, 네이버 로그인 API (OAuth 2.0) — `RestClient` |
 | Test | JUnit 5, Mockito, AssertJ, Testcontainers 2.0, MockRestServiceServer |
 | Performance | k6 |
 | Infra / CI | Docker, Docker Compose, GitHub Actions |
@@ -70,6 +72,7 @@
 erDiagram
     member ||--o{ shelf_item : "담는다"
     member ||--o{ reading_record : "작성한다"
+    member ||--o{ record_like : "누른다"
     member ||--o{ reading_group : "모임장"
     member ||--o{ group_application : "신청한다"
     member ||--o{ refresh_token : "보유한다"
@@ -78,15 +81,18 @@ erDiagram
     book ||--o{ shelf_item : ""
     book ||--o{ reading_record : ""
     book ||--o{ reading_group : "대상 책"
+    reading_record ||--o{ record_like : ""
     reading_group ||--o{ group_application : ""
     reading_group ||--o{ group_post : ""
     group_post ||--o{ post_comment : ""
 
     member {
         bigint id PK
-        varchar login_id UK
-        varchar password
+        varchar login_id UK "아이디 회원만"
+        varchar password "아이디 회원만"
         varchar nickname
+        varchar provider "LOCAL, NAVER"
+        varchar provider_id "네이버 회원 고유 id"
     }
     book {
         bigint id PK
@@ -109,6 +115,13 @@ erDiagram
         text content
         int rating "null이면 일반 기록"
         varchar visibility "PUBLIC, PRIVATE"
+        int like_count
+    }
+    record_like {
+        bigint id PK
+        bigint record_id FK
+        bigint member_id FK
+        datetime created_at
     }
     reading_group {
         bigint id PK
@@ -128,9 +141,10 @@ erDiagram
         bigint id PK
         bigint group_id FK
         bigint author_id FK
+        varchar category "NOTICE, INTRO, DISCUSSION, FREE"
         varchar title
         text content
-        boolean pinned
+        boolean pinned "공지만 고정 가능"
     }
     post_comment {
         bigint id PK
@@ -148,9 +162,12 @@ erDiagram
 
 | 테이블 | 제약 조건 · 인덱스 | 목적 |
 | --- | --- | --- |
+| `member` | UNIQUE `(provider, provider_id)` | 같은 네이버 계정으로 회원이 두 번 만들어지는 것 방지 |
 | `shelf_item` | UNIQUE `(member_id, book_id)` | 같은 책 중복 담기 방지 |
 | `group_application` | UNIQUE `(group_id, member_id)` | 같은 모임 중복 신청 방지 (탈퇴 후 재신청도 같은 행을 재사용) |
+| `record_like` | UNIQUE `(record_id, member_id)` | 같은 기록에 한 사람이 좋아요를 두 번 누르는 것 방지 |
 | `reading_record` | INDEX `(book_id, visibility, created_at)` | 책별 공개 기록 최신순 조회 |
+| `reading_record` | INDEX `(book_id, visibility, like_count, created_at)` | 책별 공개 기록 좋아요순 조회 |
 | `reading_group` | INDEX `(status, created_at)` | 모집 상태별 모임 최신순 조회 |
 | `group_post` | INDEX `(group_id, pinned, created_at)` | 모임 게시판 고정 글 우선 + 최신순 조회 |
 
@@ -165,19 +182,28 @@ erDiagram
 | 도메인 | 메서드 | 경로 | 권한 |
 | --- | --- | --- | --- |
 | 인증 | POST | `/auth/signup`, `/auth/login`, `/auth/token/refresh`, `/auth/logout` | 없음 |
+| 인증 | GET | `/auth/naver/authorize-url?state=` (네이버 로그인 주소) | 없음 |
+| 인증 | POST | `/auth/naver/login` (code → 우리 서비스 토큰) | 없음 |
 | 회원 | GET | `/members/me` | 로그인 |
 | 책 | GET | `/books/search?query=&page=&size=` | 로그인 |
+| 책 | POST | `/books` (ISBN으로 책을 확보하고 책 정보 반환) | 로그인 |
 | 책 | GET | `/books/{id}` | 누구나 |
-| 서재 | POST, GET | `/shelf`, `/shelf?status=` | 로그인 |
+| 서재 | POST | `/shelf` | 로그인 |
+| 서재 | GET | `/shelf?status=&page=&size=` | 로그인 |
+| 서재 | GET | `/shelf/books` (담긴 책 id·ISBN·제목만) | 로그인 |
 | 서재 | PATCH, DELETE | `/shelf/{id}/status`, `/shelf/{id}` | 본인 |
 | 기록 | POST | `/records` | 로그인 (서재에 담은 책만) |
 | 기록 | GET | `/records/{id}` | 공개는 누구나, 비공개는 본인 |
-| 기록 | GET | `/members/me/records` | 로그인 |
-| 기록 | GET | `/books/{bookId}/records?page=&size=` | 누구나 (공개 기록만) |
+| 기록 | GET | `/members/me/records?visibility=&page=&size=` | 로그인 |
+| 기록 | GET | `/books/{bookId}/records?sort=LATEST\|LIKES&page=&size=` | 누구나 (공개 기록만) |
 | 기록 | PATCH, DELETE | `/records/{id}` | 본인 |
+| 좋아요 | POST, DELETE | `/records/{id}/likes` | 로그인 (공개 기록, 본인 기록 제외) |
+| 좋아요 | GET | `/members/me/likes?recordIds=` (최대 50개) | 로그인 |
+| 통계 | GET | `/members/me/stats?year=` | 로그인 |
 | 모임 | POST | `/groups` | 로그인 (서재에 담은 책만) |
 | 모임 | GET | `/groups?bookId=&status=&page=&size=`, `/groups/{id}` | 누구나 |
-| 모임 | GET | `/members/me/groups` | 로그인 |
+| 모임 | GET | `/groups/{id}/membership` (모임장 여부, 내 신청 상태) | 로그인 |
+| 모임 | GET | `/members/me/groups?page=&size=` | 로그인 |
 | 모임 | PATCH | `/groups/{id}/close`, `/groups/{id}/reopen` | 모임장 |
 | 모임 | DELETE | `/groups/{id}` (해산) | 모임장 |
 | 신청 | POST | `/groups/{id}/applications` | 로그인 |
@@ -185,15 +211,16 @@ erDiagram
 | 신청 | GET | `/groups/{id}/applications?status=` | 모임장 |
 | 신청 | POST | `/groups/{id}/applications/{applicationId}/approve`, `.../reject`, `.../kick` | 모임장 |
 | 멤버 | DELETE | `/groups/{id}/members/me` (탈퇴) | 참여 멤버 (모임장 제외) |
-| 게시판 | GET, POST | `/groups/{id}/posts?page=&size=`, `/groups/{id}/posts` | 참여 멤버 |
+| 게시판 | GET | `/groups/{id}/posts?category=&page=&size=` | 참여 멤버 |
+| 게시판 | POST | `/groups/{id}/posts` | 참여 멤버 (공지 말머리는 모임장만) |
 | 게시판 | GET | `/groups/{id}/posts/{postId}` | 참여 멤버 |
 | 게시판 | PATCH | `/groups/{id}/posts/{postId}` | 작성자 |
 | 게시판 | DELETE | `/groups/{id}/posts/{postId}` | 작성자, 모임장 |
-| 게시판 | PATCH | `/groups/{id}/posts/{postId}/pin` | 모임장 |
+| 게시판 | PATCH | `/groups/{id}/posts/{postId}/pin` | 모임장 (공지만) |
 | 댓글 | POST | `/groups/{id}/posts/{postId}/comments` | 참여 멤버 |
 | 댓글 | DELETE | `/groups/{id}/posts/{postId}/comments/{commentId}` | 작성자, 모임장 |
 
-- 상태 코드: 생성 201, 삭제 204, 잘못된 요청 400, 인증 실패 401, 권한 없음 403, 없음 404, 중복·정원 초과 등 상태 충돌 409, 외부 API 장애 503
+- 상태 코드: 생성 201, 삭제 204, 잘못된 요청 400, 인증 실패 401, 권한 없음 403, 없음 404, 중복·정원 초과·공지가 아닌 글 고정 등 상태 충돌 409, 외부 API 장애 503
 - 페이징: `page`는 1부터 시작, `size`는 기본 20·최대 50이며, 응답은 `{"content": [...], "page": 1, "size": 20, "hasNext": true}` 형식입니다.
 
 <br>
@@ -205,11 +232,14 @@ erDiagram
 | 서재 | 본인 | 본인 | 본인 | **404** |
 | 공개 기록 | 누구나 (비로그인 포함) | 본인 | 본인 | 수정·삭제 시 **404** |
 | 비공개 기록 | 본인 | 본인 | 본인 | **404** |
+| 좋아요 | - | 공개 기록에만, 본인 기록 제외 | 누른 사람 | 비공개면 **404**, 본인 기록이면 **403** |
+| 독서 통계 | 본인 | - | - | (내 것만 조회하는 API) |
 | 독서모임 | 누구나 (비로그인 포함) | 모임장 | 모임장 (해산) | **403** |
 | 모임 게시판 글·댓글 | 참여 멤버 | 작성자 (글만) | 작성자, 모임장 | **403** |
 
-- **서재와 기록은 404, 모임은 403으로 응답합니다.** 남의 비공개 기록에 403을 주면 "그 번호의 기록이 존재한다"는 정보가 드러납니다. 그래서 숨겨야 할 데이터는 "없음"과 구분할 수 없도록 404를 사용했습니다. 반면 모임은 누구나 볼 수 있는 공개 정보라 숨길 이유가 없어, 권한 부족을 그대로 알려주는 403을 사용했습니다.
+- **서재와 기록은 404, 모임은 403으로 응답합니다.** 남의 비공개 기록에 403을 주면 "그 번호의 기록이 존재한다"는 정보가 드러납니다. 그래서 숨겨야 할 데이터는 "없음"과 구분할 수 없도록 404를 사용했습니다. 반면 모임은 누구나 볼 수 있는 공개 정보라 숨길 이유가 없어, 권한 부족을 그대로 알려주는 403을 사용했습니다. 좋아요도 같은 기준으로, 비공개 기록에는 404, 공개된 본인 기록에는 403을 줍니다.
 - **게시판은 "참여 중(APPROVED)"인 멤버만 이용할 수 있습니다.** 모임장도 모임을 만들 때 승인된 신청으로 저장되므로 같은 검사 하나로 처리합니다. 탈퇴(`LEFT`)하거나 내보내진(`KICKED`) 사람은 그 즉시 게시판에 접근할 수 없습니다.
+- **공지 말머리는 모임장만 쓸 수 있고, 고정은 공지만 할 수 있습니다.** 글을 공지에서 다른 말머리로 바꾸면 고정도 자동으로 풀립니다.
 - **다른 모임의 글에 접근하는 경로를 막았습니다(IDOR).** 글은 항상 `findByIdAndGroupId(postId, groupId)`로, 댓글은 `findByIdAndPostId`로 조회합니다. A 모임 멤버가 주소의 모임 ID는 자기 모임으로, 글 ID는 B 모임의 글로 넣어도 404가 됩니다.
 - **Security와 서비스의 역할을 나눴습니다.** Security는 "이 주소에 로그인이 필요한가"만 판단하고, "이 데이터를 볼 수 있는가"는 서비스가 판단합니다. 예를 들어 `GET /records/{id}`는 Security에서 공개로 열어 두고, 비공개 기록은 엔티티의 `isVisibleTo()`가 걸러냅니다.
 - **본인 확인 통로를 하나로 모았습니다.** `findByIdAndMemberId`처럼 "이 ID이면서 내 것인 데이터"만 조회하는 메서드를 거치게 해서, 기능을 추가할 때 권한 확인을 빠뜨릴 여지를 줄였습니다.
@@ -222,6 +252,8 @@ erDiagram
 ### 책 정보는 ISBN만 받고 서버가 다시 조회
 서재에 담을 때 클라이언트는 ISBN만 보냅니다. 제목, 저자 같은 정보를 클라이언트에게 받으면 잘못된 책 정보가 저장될 수 있어서, 서버가 ISBN으로 카카오 API를 다시 조회해 저장합니다. 이미 저장된 책은 DB에서 바로 가져와 외부 API 호출을 줄입니다.
 
+검색 결과에서 서재에 담지 않고 책 상세로 가는 기능(`POST /books`)도 같은 방식입니다. 책 상세 화면은 우리 DB의 책 ID가 필요하므로, ISBN을 받아 서재 담기와 같은 "책 확보" 로직(`getOrCreate`)으로 책을 저장하거나 찾은 뒤 책 정보를 돌려줍니다. 서재에는 아무것도 담지 않습니다.
+
 ### refresh token은 무작위 값 + 해시 저장 + rotation
 - JWT는 한 번 발급하면 만료 전까지 취소할 수 없어서, refresh token은 32바이트 무작위 값으로 만들고 DB에 저장해 로그아웃 시 즉시 무효화합니다.
 - DB에는 원문이 아닌 SHA-256 해시만 저장해, DB가 유출되어도 저장된 값으로 토큰을 사용할 수 없습니다.
@@ -230,8 +262,40 @@ erDiagram
 ### 로그인 실패 원인을 구분하지 않음
 "없는 아이디"와 "틀린 비밀번호"를 같은 메시지로 응답해, 응답만으로 가입된 아이디를 알아낼 수 없게 했습니다.
 
+### 네이버 로그인: 우리 서비스의 토큰으로 바꿔서 발급
+```
+프론트: state 생성·저장 → GET /auth/naver/authorize-url → 네이버 로그인·동의
+     → 콜백(code, state) → state 일치 확인 → POST /auth/naver/login
+서버: code → 네이버 access token → 프로필(id, 별명) → 회원 찾기/만들기 → 우리 JWT 발급
+```
+- **네이버 토큰은 프로필을 한 번 조회하는 데만 쓰고, 로그인 뒤에는 우리 JWT를 씁니다.** 그래서 네이버 회원도 아이디 회원과 같은 인증·재발급·로그아웃 흐름을 그대로 사용합니다.
+- **회원은 테이블 하나에 `provider`, `provider_id` 컬럼을 두어 구분했습니다.** 한 회원에 여러 소셜 계정을 연결하는 기능은 없으므로 별도 테이블 대신 컬럼 두 개로 충분하다고 판단했습니다. 네이버 회원은 `login_id`, `password`가 없습니다(null).
+- **네이버 API를 두 번 호출하는 동안 트랜잭션을 열지 않습니다.** 책 확보와 같은 이유로 DB 커넥션을 붙잡지 않기 위해서입니다.
+- **같은 계정의 첫 로그인이 동시에 들어와도 회원은 하나만 생깁니다.** `(provider, provider_id)` 유니크 제약에 걸리면 먼저 만들어진 회원을 다시 조회합니다.
+- 받는 정보는 별명 하나뿐이고, 별명이 없으면 `독자1234` 같은 닉네임을 만듭니다.
+- 로그인 CSRF를 막는 `state` 검증은 프론트엔드가 맡습니다. 로그인을 시작한 탭에서 만든 값과 콜백으로 돌아온 값이 같을 때만 서버에 요청합니다.
+
+### 리뷰 좋아요: 개수 컬럼 + 원자적 UPDATE
+- 좋아요순 정렬과 목록 표시를 위해 기록마다 `like_count` 컬럼을 두었습니다. 목록마다 `count`를 세면 정렬에 인덱스를 쓸 수 없기 때문입니다.
+- 개수는 엔티티 값을 읽어 더하지 않고 `UPDATE ... SET like_count = like_count + 1`로 **DB에서 바로 증가**시켜 갱신 손실을 막습니다.
+- 중복 좋아요는 `(record_id, member_id)` 유니크 제약과 `INSERT IGNORE`로 막습니다. 이미 눌렀으면 0행이 반영되어 개수를 올리지 않고, 예외가 나지 않으므로 트랜잭션이 롤백 전용 상태가 되지 않습니다. 같은 요청을 여러 번 보내도 결과가 같습니다(멱등).
+- **처리를 시작할 때 기록 행에 배타 락(`FOR UPDATE`)을 먼저 잡습니다.** 좋아요 INSERT는 외래 키 검사 때문에 부모인 기록 행에 공유 락을 잡습니다. 락 없이 시작하면 동시 요청들이 서로 공유 락을 쥔 채 개수 UPDATE(배타 락)를 기다리는 교착 상태가 생길 수 있어, 순서를 처음부터 하나로 맞췄습니다.
+- 기록 엔티티에 `@DynamicUpdate`를 붙였습니다. 기록 내용을 수정할 때 Hibernate가 모든 컬럼을 UPDATE하면, 그 사이에 늘어난 좋아요 수를 예전 값으로 덮어쓰게 됩니다. 바뀐 컬럼만 UPDATE하도록 해 이 문제를 막았습니다.
+- 기록을 삭제할 때는 좋아요를 먼저 일괄 삭제합니다.
+
+### 목록 페이징과 "확인용" 가벼운 목록을 나눔
+- 내 서재·내 기록·내 모임 목록도 공개 목록과 같은 `Slice` 페이징(`id` 보조 정렬 포함)을 적용했습니다.
+- 그런데 화면에는 "이 책이 내 서재에 있는가"를 확인하거나, 모임을 만들 때 "내 서재의 책"을 고르는 기능도 있습니다. 이를 위해 페이징 목록 전체를 반복해서 받지 않도록, **책 id·ISBN·제목만 담은 가벼운 목록**(`GET /shelf/books`, DTO 프로젝션)을 따로 만들었습니다.
+- 모임 상세에서 "내가 모임장인지, 신청 상태가 무엇인지"도 내 모임 목록을 뒤지지 않고 `GET /groups/{id}/membership`으로 한 번에 확인합니다.
+
+### 독서 통계는 집계 쿼리 + 서버에서 빈 달 채우기
+- 월별 완독 수, 별점 분포, 기록 수를 각각 `group by`·`count` 쿼리로 가져옵니다. 데이터를 엔티티로 다 불러와 자바에서 세지 않습니다.
+- 연도 조건은 `year(finished_at) = ?`가 아니라 **`finished_at >= 1월 1일 and finished_at < 다음 해 1월 1일`** 범위 조건으로 걸었습니다. 컬럼에 함수를 씌우면 인덱스를 쓸 수 없기 때문입니다.
+- 0인 달과 0인 별점은 서버에서 채워 항상 12개월, 5단계를 돌려줍니다. 프론트엔드는 받은 그대로 그리기만 하면 됩니다.
+- "읽는 중", "읽을 책"은 연도와 관계없는 현재 값이고, 연도 선택 목록은 데이터가 있는 해만 돌려줍니다.
+
 ### 상태 규칙은 엔티티 안에
-독서 상태에 따른 날짜 기록(`ShelfItem.changeStatus`), 정원 확인과 자동 마감(`ReadingGroup.increaseCount`), 신청 상태 전환(`GroupApplication.approve`, `leave`, `kick`, `reapply`) 같은 규칙을 엔티티 안에 두었습니다. 상태만 따로 바꾸는 방법이 없어 규칙이 항상 함께 적용되고, DB 없이 순수 단위 테스트로 검증할 수 있습니다.
+독서 상태에 따른 날짜 기록(`ShelfItem.changeStatus`), 정원 확인과 자동 마감(`ReadingGroup.increaseCount`), 신청 상태 전환(`GroupApplication.approve`, `leave`, `kick`, `reapply`), 공지만 고정 가능(`GroupPost.changePinned`) 같은 규칙을 엔티티 안에 두었습니다. 상태만 따로 바꾸는 방법이 없어 규칙이 항상 함께 적용되고, DB 없이 순수 단위 테스트로 검증할 수 있습니다.
 
 ### 탈퇴·추방은 기록을 지우지 않고 상태로 남김
 - 탈퇴는 `LEFT`, 추방은 `KICKED` 상태로 남깁니다. 기록이 남아야 "추방된 사람은 다시 신청할 수 없다"는 규칙을 걸 수 있기 때문입니다.
@@ -246,13 +310,30 @@ erDiagram
 댓글 → 글 → 신청 → 모임 순서로 지웁니다. 각 단계는 `@Modifying` JPQL로 **DELETE 쿼리 한 번**에 처리해, 데이터 수만큼 조회하고 한 건씩 지우는 방식을 피했습니다.
 
 ### 게시판 목록은 쿼리 한 번 (DTO 프로젝션)
-목록에는 글마다 댓글 수가 필요합니다. 글마다 `count` 쿼리를 보내면 N+1이 되므로, 댓글을 `left join`한 뒤 `group by`로 묶어 개수를 세고, 결과를 `select new ...PostSummaryResponse(...)`로 바로 응답 DTO로 만들었습니다. 목록에 필요 없는 본문(`TEXT`)은 읽지 않습니다.
+목록에는 글마다 말머리, 본문 미리보기, 댓글 수가 필요합니다. 이를 쿼리 하나로 가져와 `select new ...PostSummaryResponse(...)`로 바로 응답 DTO를 만듭니다.
+
+```java
+select new ...PostSummaryResponse(
+    p.id, p.category, p.title,
+    substring(p.content, 1, 200),                                  // 미리보기만 잘라서
+    a.nickname, p.pinned,
+    (select count(c.id) from PostComment c where c.post = p),      // 글마다 댓글 수
+    p.createdAt)
+from GroupPost p join p.author a
+where p.group.id = :groupId
+  and (:category is null or p.category = :category)                // 말머리 필터(선택)
+order by p.pinned desc, p.createdAt desc, p.id desc
+```
+
+- 글마다 `count` 쿼리를 따로 보내는 N+1을 피했습니다.
+- 처음에는 댓글을 `left join`하고 `group by`로 셌는데, 미리보기를 추가하면서 `group by` 대상에 본문 식까지 넣어야 했습니다. 그래서 select 안의 서브쿼리로 바꿔 `group by` 없이 글 한 줄당 한 번 세도록 했습니다.
+- 본문 전체(`TEXT`)가 아니라 앞 200자만 읽습니다.
 
 ### 화면의 버튼 권한은 서버가 계산
-글·댓글 상세 응답에 `editable`, `deletable`을 함께 보냅니다. 프론트엔드가 작성자·모임장 규칙을 다시 구현하지 않고 버튼 표시만 결정하도록 해, 규칙이 한 곳(서버)에만 있게 했습니다. 실제 수정·삭제 요청은 서버가 다시 검사합니다.
+글·댓글 상세 응답에 `editable`, `deletable`, `canWriteNotice`를 함께 보냅니다. 프론트엔드가 작성자·모임장 규칙을 다시 구현하지 않고 버튼 표시만 결정하도록 해, 규칙이 한 곳(서버)에만 있게 했습니다. 좋아요 버튼도 기록 응답의 `writerId`로 본인 기록인지 판단합니다. 실제 요청은 서버가 다시 검사합니다.
 
 ### 필수 설정은 시작 단계에서 검증
-카카오 API 키, JWT 서명 키 같은 필수 설정을 `@Validated` 설정 클래스로 관리합니다. 값이 비어 있거나 서명 키가 32자보다 짧으면 요청 시점이 아니라 **서버 시작 단계에서** 실패합니다.
+카카오 API 키, 네이버 Client ID·Secret, JWT 서명 키 같은 필수 설정을 `@Validated` 설정 클래스로 관리합니다. 값이 비어 있거나 서명 키가 32자보다 짧으면 요청 시점이 아니라 **서버 시작 단계에서** 실패합니다.
 
 <br>
 
@@ -326,6 +407,8 @@ Optional<ReadingGroup> findByIdForUpdate(@Param("id") Long id);
 
 두 상황을 모두 동시성 테스트(`GroupApprovalConcurrencyTest`)로 검증하고 있습니다.
 
+> 같은 "개수 증가" 문제지만 리뷰 좋아요는 다른 방법을 골랐습니다. 좋아요는 정원 같은 상한이 없어 "확인 후 증가"가 필요 없으므로, 유니크 제약 + `INSERT IGNORE` + 원자적 UPDATE로 처리했습니다. ([주요 설계 결정](#리뷰-좋아요-개수-컬럼--원자적-update) 참고)
+
 <br>
 
 ### 2. 목록 조회 성능 개선 (페이징 + 인덱스)
@@ -363,7 +446,7 @@ CREATE INDEX idx_group_status_created ON reading_group (status, created_at);
 
 `EXPLAIN ANALYZE`로 확인한 결과, 옵티마이저는 약 18,758행을 예상했지만 정렬이 필요 없어져 실제로는 인덱스를 역순으로 **21행만 읽고** 종료했으며, 쿼리 실행 시간은 약 0.2ms였습니다.
 
-이후 모임 게시판 목록을 만들 때도 같은 원칙으로 `(group_id, pinned, created_at)` 인덱스를 처음부터 함께 설계했습니다.
+이후 기능을 추가할 때도 같은 원칙으로 인덱스를 함께 설계했습니다. 모임 게시판 목록은 `(group_id, pinned, created_at)`, 좋아요순 기록 목록은 `(book_id, visibility, like_count, created_at)`입니다.
 
 #### 결과
 
@@ -397,6 +480,8 @@ CREATE INDEX idx_group_status_created ON reading_group (status, created_at);
 - 카카오의 4xx·5xx 응답, 타임아웃, 비정상 응답 본문을 모두 `503 BOOK_API_UNAVAILABLE`로 변환하고, 상세 원인은 서버 로그에만 남겼습니다.
 - `MockRestServiceServer`로 서버 오류, 인증 실패, 타임아웃, 빈 응답 상황을 재현해 테스트했습니다.
 
+나중에 추가한 네이버 로그인 API 호출에도 같은 타임아웃과 오류 변환을 적용했습니다. 네이버 토큰 API는 실패해도 **HTTP 200 응답 본문에 `error`를 담아** 보내기 때문에, 상태 코드가 아니라 `access_token`이 있는지로 성공 여부를 판단합니다.
+
 <br>
 
 ### 4. 외부 API 호출 중 DB 커넥션 점유 / 같은 책 동시 첫 등록 충돌
@@ -418,6 +503,8 @@ CREATE INDEX idx_group_status_created ON reading_group (status, created_at);
 - 이 방식은 저장이 독립된 트랜잭션이기 때문에 가능합니다. 큰 트랜잭션 안이었다면 제약 위반 순간 전체가 롤백 전용 상태가 되어, 이후 작업이 성공해도 커밋 단계에서 실패합니다.
 
 <!-- 수정 후 테스트 출력을 아래에 붙여넣으세요 -->
+
+이 구조는 이후 기능에 그대로 재사용했습니다. 검색 결과에서 책 상세로 갈 때(`POST /books`)는 같은 책 확보 로직을 쓰고, 네이버 로그인의 "회원 찾기/만들기"도 같은 방식(트랜잭션 밖 외부 호출 + 유니크 제약 위반 시 다시 조회)으로 만들었습니다.
 
 <br>
 
@@ -443,7 +530,7 @@ public record KakaoProperties(
 }
 ```
 
-이후 JWT 설정에도 같은 방식을 적용했고(`@Size(min = 32)`로 서명 키 길이까지 검증), 실제로 환경 변수 이름 오타(`JWT_SECERT`)를 서버 시작 시점에 바로 발견할 수 있었습니다.
+이후 JWT와 네이버 설정에도 같은 방식을 적용했고(`@Size(min = 32)`로 서명 키 길이까지 검증), 실제로 환경 변수 이름 오타(`JWT_SECERT`)를 서버 시작 시점에 바로 발견할 수 있었습니다.
 
 <br>
 
@@ -472,11 +559,11 @@ ALTER TABLE reading_record MODIFY content TEXT NOT NULL;
 
 서재 목록, 기록 목록, 모임 목록, 내 모임 목록은 각 항목마다 책·회원 정보를 함께 보여줍니다. 연관관계를 지연 로딩(`LAZY`)으로 두었기 때문에, 그대로 조회하면 항목 수만큼 추가 쿼리가 발생합니다.
 
-`@EntityGraph`와 `join fetch`로 필요한 연관 데이터를 한 번에 조회하도록 했고, 서재 목록 조회 시 `shelf_item`과 `book`을 join한 **쿼리 1번**만 실행되는 것을 SQL 로그로 확인했습니다. 내 모임 목록은 신청 → 모임 → 모임장·책을 `join fetch` 세 번으로 한 쿼리에 가져오고, 게시판 목록은 댓글 수까지 `group by` 한 쿼리로 가져옵니다.
+`@EntityGraph`와 `join fetch`로 필요한 연관 데이터를 한 번에 조회하도록 했고, 서재 목록 조회 시 `shelf_item`과 `book`을 join한 **쿼리 1번**만 실행되는 것을 SQL 로그로 확인했습니다. 내 모임 목록은 신청 → 모임 → 모임장·책을 `join fetch` 세 번으로 한 쿼리에 가져오고, 게시판 목록은 댓글 수까지 서브쿼리로 한 쿼리에 가져옵니다. 화면에 보이는 기록들의 내 좋아요 여부도 기록마다 묻지 않고 `in` 조건 한 번(`GET /members/me/likes?recordIds=`)으로 가져옵니다.
 
 ```java
 @EntityGraph(attributePaths = "book")
-List<ShelfItem> findByMemberIdOrderByUpdatedAtDesc(Long memberId);
+Slice<ShelfItem> findByMemberIdOrderByUpdatedAtDescIdDesc(Long memberId, Pageable pageable);
 ```
 
 <br>
@@ -512,7 +599,9 @@ private ApplicationStatus status;
 ALTER TABLE group_application MODIFY COLUMN status VARCHAR(20) NOT NULL;
 ```
 
-이제 상태 값을 추가해도 DB를 고칠 필요가 없습니다. 이 일을 통해 테이블 구조 변경을 `ddl-auto`에 맡기면 운영 DB에서 같은 문제가 생길 수 있다는 것을 확인했고, 배포 전에 Flyway 같은 마이그레이션 도구를 도입할 계획입니다.
+이제 상태 값을 추가해도 DB를 고칠 필요가 없습니다. 이후 추가한 게시글 말머리(`category`), 회원 가입 경로(`provider`)도 처음부터 같은 방식으로 만들었습니다.
+
+다만 그 뒤로도 `NOT NULL` 해제, 컬럼 추가처럼 `ddl-auto: update`가 처리하지 못하는 변경이 생길 때마다 로컬 DB에 `ALTER`를 직접 실행해야 했습니다. 테이블 구조 변경을 `ddl-auto`에 맡기면 운영 DB에서 같은 문제가 생길 수 있어, 배포 전에 Flyway로 마이그레이션을 관리할 계획입니다.
 
 <br>
 
@@ -531,7 +620,7 @@ Spring Security는 **위에서부터 처음 일치한 규칙 하나만** 적용�
 .requestMatchers(HttpMethod.GET, "/api/v1/books/*", "/api/v1/books/*/records", ...).permitAll()
 ```
 
-토큰 없이 `/books/search`를 호출하면 401, `/books/{id}`는 200이 나오는 것을 확인했습니다. 반대로 같은 규칙 덕분에 `/groups/{id}/posts`(두 칸)는 `/groups/*` 공개 규칙에 걸리지 않아 게시판은 자동으로 로그인이 필요합니다.
+토큰 없이 `/books/search`를 호출하면 401, `/books/{id}`는 200이 나오는 것을 확인했습니다. 반대로 같은 규칙 덕분에 `/groups/{id}/posts`(두 칸)는 `/groups/*` 공개 규칙에 걸리지 않아 게시판은 자동으로 로그인이 필요합니다. 검색 결과에서 책 상세로 가는 `POST /books`도 카카오 API를 부를 수 있어, 공개 규칙(GET)에 넣지 않고 로그인 전용으로 두었습니다.
 
 <br>
 
@@ -539,11 +628,12 @@ Spring Security는 **위에서부터 처음 일치한 규칙 하나만** 적용�
 
 | 종류 | 대상 | 방식 |
 | --- | --- | --- |
-| 도메인 단위 테스트 | 독서 상태별 날짜 기록, 정원·마감·모집 재개 규칙, 신청 상태 전환(승인·거절·탈퇴·추방·재신청), 기록 공개 범위, 게시글 수정·고정 | 순수 Java (DB 없음) |
+| 도메인 단위 테스트 | 독서 상태별 날짜 기록, 정원·마감·모집 재개 규칙, 신청 상태 전환(승인·거절·탈퇴·추방·재신청), 기록 공개 범위, 게시글 수정·고정(공지만 고정) | 순수 Java (DB 없음) |
 | 서비스 단위 테스트 | 책 조회·저장, refresh token 발급·재발급 | Mockito |
 | 외부 API 테스트 | 카카오 정상 응답, 서버 오류, 인증 실패, 타임아웃, 빈 응답 | MockRestServiceServer |
-| 통합 · 동시성 테스트 | 동시 승인 정원 초과, 같은 신청 중복 승인, 같은 책 동시 첫 등록, 트랜잭션 밖 외부 호출 | Testcontainers (MySQL) |
-| API 시나리오 | 모임 신청·승인·탈퇴·추방·해산, 게시판 권한(비멤버 403, 다른 모임 글 404) | IntelliJ HTTP Client (`src/test/http/*.http`) |
+| 통합 테스트 | 독서 통계(월별 완독, 요약, 별점 분포, 연도 선택), 네이버 로그인(첫 로그인 가입, 재로그인 시 같은 회원, 기본 닉네임, 닉네임 길이) | Testcontainers (MySQL), 네이버 클라이언트는 `@MockitoBean` |
+| 동시성 테스트 | 동시 승인 정원 초과, 같은 신청 중복 승인, 같은 책 동시 첫 등록, 트랜잭션 밖 외부 호출, 좋아요 동시 요청(서로 다른 20명 → 20, 같은 사람 10번 → 1) | Testcontainers (MySQL) |
+| API 시나리오 | 모임 신청·승인·탈퇴·추방·해산, 게시판 권한(비멤버 403, 다른 모임 글 404, 공지 말머리), 좋아요, 내 목록 페이징, 검색 결과 → 책 상세, 통계 | IntelliJ HTTP Client (`src/test/http/*.http`) |
 
 `main` 브랜치에 푸시하거나 PR을 올리면 GitHub Actions가 전체 테스트를 자동으로 실행합니다.
 
@@ -562,7 +652,11 @@ Spring Security는 **위에서부터 처음 일치한 규칙 하나만** 적용�
 DB_PASSWORD=MySQL 비밀번호
 KAKAO_REST_KEY=카카오 REST API 키
 JWT_SECRET=32자 이상의 임의 문자열 (openssl rand -base64 48)
+NAVER_CLIENT_ID=네이버 개발자센터에서 발급받은 Client ID
+NAVER_CLIENT_SECRET=네이버 개발자센터에서 발급받은 Client Secret
 ```
+
+네이버 로그인은 [네이버 개발자센터](https://developers.naver.com)에 애플리케이션을 등록해야 합니다. 사용 API는 "네이버 로그인", 제공 정보는 "별명"을 선택하고 Callback URL은 `http://localhost:5173/oauth/naver/callback`으로 등록합니다. 다른 주소를 쓰려면 `NAVER_REDIRECT_URI` 환경 변수로 바꿀 수 있습니다.
 
 ### 실행
 ```bash
@@ -576,7 +670,7 @@ docker compose up --build
 ./gradlew test
 ```
 
-통합 테스트는 Testcontainers로 MySQL 컨테이너를 자동으로 띄우므로 Docker가 실행 중이어야 합니다.
+통합 테스트는 Testcontainers로 MySQL 컨테이너를 자동으로 띄우므로 Docker가 실행 중이어야 합니다. 외부 API 키는 테스트용 값이 들어가 있어 따로 설정하지 않아도 됩니다.
 
 ### 성능 테스트
 1. 별도 DB(`booklog_perf`)를 만들고 서버를 한 번 실행해 테이블을 생성합니다.
@@ -597,9 +691,10 @@ k6 run perf/recruiting-groups.js
 - [x] 외부 API 호출을 트랜잭션 밖으로 분리
 - [x] 프론트엔드 (React, [booklog-web](https://github.com/lasldl/booklog-web))
 - [x] 모임 탈퇴·추방·모집 재개·해산
-- [x] 모임 게시판 (글·댓글·공지 고정)
+- [x] 모임 게시판 (글·댓글·공지 고정, 말머리, 미리보기)
+- [x] 내 기록·서재·내 모임 목록 페이징
+- [x] 확장 기능: 네이버 로그인, 리뷰 좋아요, 월별 독서 통계
 - [ ] Flyway 도입 (`ddl-auto` 대신 마이그레이션으로 테이블 관리)
 - [ ] Oracle Cloud(OCI) 배포 및 자동 배포(CD)
-- [ ] 내 기록·서재·내 모임 목록 페이징
 - [ ] 모임 해산 시 게시판 삭제를 이벤트로 분리 (group ↔ board 패키지 순환 참조 제거)
-- [ ] 확장 기능: 네이버 로그인, 리뷰 좋아요, 월별 독서 통계
+- [ ] 더 보기 목록을 offset 방식에서 커서 방식으로 바꾸기 (항목이 추가·삭제될 때 건너뛰거나 중복되는 문제)
