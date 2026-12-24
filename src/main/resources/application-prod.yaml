@@ -1,0 +1,25 @@
+# 배포 서버용. 값은 모두 서버의 환경 변수로 받는다. 비어 있으면 서버가 시작되지 않는다.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    show-sql: false
+
+naver:
+  oauth:
+    redirect-uri: ${NAVER_REDIRECT_URI}
+
+server:
+  forward-headers-strategy: native
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: info

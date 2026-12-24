@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -31,7 +32,7 @@ public class RecordLikeService {
             throw new CannotLikeOwnRecordException();
         }
 
-        if (likeRepository.insertIgnore(recordId, memberId) == 1) {
+        if (likeRepository.insertIgnore(recordId, memberId, LocalDateTime.now()) == 1) {
             recordRepository.increaseLikeCount(recordId);
         }
         return new LikeResponse(recordId, true, recordRepository.findLikeCountById(recordId));
